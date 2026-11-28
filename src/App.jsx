@@ -835,12 +835,82 @@ const filteredProducts = activeTheme === 'All'
               ))}
            </div>
 
-           <div className="px-4 md:px-8 py-5 md:py-8 flex justify-between items-center relative overflow-hidden">
-              <div className="absolute right-[-20px] top-[-10px] opacity-10 text-[120px] transform rotate-12 pointer-events-none">⚡</div>
-              <h2 className="text-[32px] md:text-5xl font-black italic transform -skew-x-[15deg] text-yellow-300 drop-shadow-[0_4px_4px_rgba(0,0,0,0.3)] leading-none ml-2">
-                 ⭐ ZIPPY <br className="md:hidden"/> <span className="text-white">SUPER SALE</span> <span className="text-2xl md:text-4xl">🔥</span>
-              </h2>
-           </div>  
+           <div className="px-4 md:px-8 py-5 md:py-8 relative overflow-hidden">
+  {/* Existing accent */}
+  <div className="absolute right-[-20px] top-[-10px] opacity-10 text-[120px] transform rotate-12 pointer-events-none">⚡</div>
+
+  {/* ── Premium fonts + falling animation ── */}
+  <style>{`
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800;900&family=Instrument+Serif:ital@0;1&display=swap');
+
+    .zzs-inter { font-family: 'Inter', sans-serif; letter-spacing: -0.02em; }
+    .zzs-serif { font-family: 'Instrument Serif', serif; }
+
+    /* ── Falling particles ── */
+    @keyframes zzsFall {
+      0%   { transform: translateY(-100%) rotate(0deg); opacity: 0; }
+      10%  { opacity: 1; }
+      90%  { opacity: 1; }
+      100% { transform: translateY(600%) rotate(360deg); opacity: 0; }
+    }
+    .zzs-particle {
+      position: absolute;
+      top: -20px;
+      color: rgba(255,255,255,0.55);
+      pointer-events: none;
+      animation: zzsFall linear infinite;
+      user-select: none;
+    }
+
+    /* ── Headline shimmer (subtle) ── */
+    @keyframes zzsShimmer {
+      0%   { background-position: -200% center; }
+      100% { background-position: 200% center; }
+    }
+    .zzs-shimmer {
+      background: linear-gradient(110deg, #ffffff 0%, #ffffff 40%, #fef3c7 50%, #ffffff 60%, #ffffff 100%);
+      background-size: 200% auto;
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+      animation: zzsShimmer 5s linear infinite;
+    }
+  `}</style>
+
+  {/* ── Falling particles (decorative only) ── */}
+  <div className="absolute inset-0 pointer-events-none overflow-hidden" aria-hidden="true">
+    <span className="zzs-particle text-base" style={{ left: '8%',  animationDuration: '7s',  animationDelay: '0s'   }}>✨</span>
+    <span className="zzs-particle text-sm" style={{ left: '22%', animationDuration: '9s',  animationDelay: '1.5s' }}>⭐</span>
+    <span className="zzs-particle text-lg" style={{ left: '38%', animationDuration: '8s',  animationDelay: '0.8s' }}>⚡</span>
+    <span className="zzs-particle text-xs" style={{ left: '54%', animationDuration: '10s', animationDelay: '2.2s' }}>✦</span>
+    <span className="zzs-particle text-base" style={{ left: '68%', animationDuration: '7.5s', animationDelay: '0.4s' }}>✨</span>
+    <span className="zzs-particle text-sm" style={{ left: '82%', animationDuration: '9.5s', animationDelay: '1.2s' }}>⭐</span>
+    <span className="zzs-particle text-base" style={{ left: '92%', animationDuration: '8.5s', animationDelay: '2.8s' }}>💫</span>
+  </div>
+
+  {/* ── Content ── */}
+  <div className="relative z-10 ml-2 max-w-2xl">
+
+    {/* Eyebrow */}
+    <p className="zzs-inter text-[10px] md:text-[11px] font-bold text-white/70 uppercase tracking-[0.28em] mb-2">
+      ⚡ Limited time · This week only
+    </p>
+
+    {/* Headline — serif italic + shimmer */}
+    <h2 className="zzs-serif italic text-[38px] md:text-[64px] lg:text-[72px] leading-[0.95] tracking-[-0.02em] mb-1">
+      <span className="zzs-shimmer">Zippy</span>{' '}
+      <span className="text-yellow-300">Super Sale</span>
+    </h2>
+
+    {/* Subline */}
+    <p className="zzs-inter text-white/85 text-sm md:text-base font-medium">
+      Up to <span className="font-bold text-white">70% off</span> on fresh, cafe &amp; essentials
+      <span className="text-white/40 mx-2">·</span>
+      <span className="font-bold text-yellow-300">Extra 15% back</span>
+    </p>
+
+  </div>
+</div>  
 
            {/* UNIFORM EDGE-TO-EDGE BANNERS */}
            <div className="w-full pb-6 md:pb-10">
@@ -2076,16 +2146,38 @@ function SellerDashboard({ user, onLogout }) {
 }
 
 /* =========================================
-   PREMIUM ACCOUNT VIEW (WITH ITEM DETAILS)
+   ULTRA-PREMIUM ACCOUNT VIEW (ZERO-GAP BENTO + 2-COL GRID)
 ========================================= */
 function AccountView({ user, onLogout, setView }) {
   const [myOrders, setMyOrders] = useState([]);
+  const [filterTab, setFilterTab] = useState('ALL'); // ALL | ACTIVE | DELIVERED
+  const [orderSearch, setOrderSearch] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+  const ORDERS_PER_PAGE = 6;
+
+  const [copiedId, setCopiedId] = useState(null);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  // Extra Frontend Modals (No Backend Needed)
+  const [showHelpModal, setShowHelpModal] = useState(false);
+  const [helpOrderId, setHelpOrderId] = useState(null);
+  const [receiptOrder, setReceiptOrder] = useState(null);
+  const [showReferModal, setShowReferModal] = useState(false);
+  const [copiedRefer, setCopiedRefer] = useState(false);
+  const [showAddressModal, setShowAddressModal] = useState(false);
+  const [savedAddress, setSavedAddress] = useState(
+    () => localStorage.getItem('zippy_saved_address') || 'Hostel / Campus Main Gate, Guntur'
+  );
+  const [addressInput, setAddressInput] = useState(savedAddress);
 
   const fetchMyOrders = () => {
-    fetch(`${API_URL}/orders/all`).then(res => res.json()).then(data => {
+    fetch(`${API_URL}/orders/all`)
+      .then(res => res.json())
+      .then(data => {
         const userOrders = data.filter(o => o.customerName === user.name);
         setMyOrders(userOrders.sort((a, b) => b._id.localeCompare(a._id)));
-      }).catch(err => console.error(err));
+      })
+      .catch(err => console.error(err));
   };
 
   useEffect(() => {
@@ -2093,6 +2185,30 @@ function AccountView({ user, onLogout, setView }) {
     const interval = setInterval(fetchMyOrders, 3000);
     return () => clearInterval(interval);
   }, []);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [filterTab, orderSearch]);
+
+  const handleManualRefresh = () => {
+    setIsRefreshing(true);
+    fetchMyOrders();
+    setTimeout(() => setIsRefreshing(false), 600);
+  };
+
+  const handleCopyOrderId = (id) => {
+    const shortId = id ? id.substring(id.length - 6).toUpperCase() : '---';
+    navigator.clipboard?.writeText(`#${shortId}`);
+    setCopiedId(id);
+    setTimeout(() => setCopiedId(null), 1500);
+  };
+
+  const handleSaveAddress = () => {
+    if (!addressInput.trim()) return;
+    localStorage.setItem('zippy_saved_address', addressInput.trim());
+    setSavedAddress(addressInput.trim());
+    setShowAddressModal(false);
+  };
 
   const getProgress = (status) => {
     if (status === 'RECEIVED') return 25;
@@ -2104,90 +2220,591 @@ function AccountView({ user, onLogout, setView }) {
 
   if (!user) return null;
 
-  return (
-    <div className="max-w-3xl mx-auto pt-8 pb-32 px-4 md:px-8 animate-fade-in-up relative z-10">
-      <div className="flex items-center gap-4 mb-8">
-        <button onClick={() => setView('home')} className="w-10 h-10 bg-white rounded-full flex items-center justify-center shadow-sm border border-gray-200 font-bold text-xl hover:bg-gray-50 transition cursor-pointer">←</button>
-        <h1 className="text-3xl md:text-4xl font-black text-gray-900 tracking-tight">My Account</h1>
-      </div>
+  const totalSpent = myOrders.reduce((sum, o) => sum + Number(o.totalAmount || 0), 0);
+  const totalSaved = (totalSpent * 0.15).toFixed(0);
+  const activeOrdersCount = myOrders.filter(o => o.status !== 'DELIVERED').length;
+  const referralCode = `ZIPPY-${user.name.replace(/\s+/g, '').substring(0, 4).toUpperCase()}50`;
 
-      <div className="bg-white rounded-3xl shadow-sm border border-gray-200 p-6 md:p-10 mb-6">
-        <div className="flex items-center gap-5 md:gap-6 mb-8 border-b border-gray-100 pb-8">
-          <div className="w-20 h-20 bg-blue-100 text-blue-700 rounded-full flex items-center justify-center text-3xl font-black uppercase border border-blue-200">
-            {user.name.charAt(0)}
+  const getLoyaltyTier = (spent) => {
+    if (spent >= 5000) return { name: 'Zippy VIP', next: null, progress: 100, badge: 'bg-amber-400 text-gray-950' };
+    if (spent >= 2000) return { name: 'Gold Member', next: 5000 - spent, progress: Math.min(100, (spent / 5000) * 100), badge: 'bg-yellow-300 text-gray-900' };
+    if (spent >= 500) return { name: 'Silver Member', next: 2000 - spent, progress: Math.min(100, (spent / 2000) * 100), badge: 'bg-slate-200 text-gray-900' };
+    return { name: 'Zippy Starter', next: 500 - spent, progress: Math.min(100, (spent / 500) * 100), badge: 'bg-blue-400/20 text-blue-200 border border-blue-300/30' };
+  };
+
+  const tier = getLoyaltyTier(totalSpent);
+
+  const filteredOrders = myOrders.filter(o => {
+    const matchesTab =
+      filterTab === 'ALL' ||
+      (filterTab === 'ACTIVE' && o.status !== 'DELIVERED') ||
+      (filterTab === 'DELIVERED' && o.status === 'DELIVERED');
+
+    const q = orderSearch.trim().toLowerCase();
+    if (!q) return matchesTab;
+
+    const idMatch = o._id?.toLowerCase().includes(q);
+    const itemMatch = o.items?.some(item => item.title?.toLowerCase().includes(q));
+    return matchesTab && (idMatch || itemMatch);
+  });
+
+  const totalPages = Math.max(1, Math.ceil(filteredOrders.length / ORDERS_PER_PAGE));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedOrders = filteredOrders.slice(
+    (safePage - 1) * ORDERS_PER_PAGE,
+    safePage * ORDERS_PER_PAGE
+  );
+
+  const steps = [
+    { label: 'Placed', min: 25 },
+    { label: 'Packing', min: 50 },
+    { label: 'On Way', min: 75 },
+    { label: 'Delivered', min: 100 },
+  ];
+
+  return (
+    <div className="min-h-screen bg-[#f6f7fb] pb-32 relative z-10">
+      <div className="max-w-[1400px] mx-auto pt-6 md:pt-8 px-4 md:px-8 animate-fade-in-up">
+
+        {/* TOP NAVIGATION BAR */}
+        <div className="flex items-center justify-between mb-6">
+          <div className="flex items-center gap-3.5">
+            <button
+              onClick={() => setView('home')}
+              className="w-10 h-10 bg-white rounded-full flex items-center justify-center shadow-sm border border-gray-200 text-gray-800 hover:bg-[#0b5cff] hover:text-white hover:border-[#0b5cff] transition-all cursor-pointer active:scale-95"
+            >
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M15 19l-7-7 7-7" />
+              </svg>
+            </button>
+            <div>
+              <h1 className="text-2xl md:text-3xl font-black text-gray-900 tracking-tight leading-none">My Account</h1>
+              <p className="text-xs font-bold text-gray-400 mt-1">Zippy Profile & Live Tracking</p>
+            </div>
           </div>
-          <div>
-            <h2 className="text-2xl md:text-3xl font-black text-gray-900 tracking-tight">{user.name}</h2>
-            <p className="text-gray-500 font-bold mt-1">{user.email}</p>
-            <span className="inline-block mt-2 bg-green-100 text-green-700 text-[10px] font-black px-3 py-1 rounded uppercase tracking-wider">Verified Customer</span>
+
+          <div className="flex items-center gap-2.5">
+            <button
+              onClick={handleManualRefresh}
+              className="flex items-center gap-1.5 bg-white border border-gray-200 text-gray-700 hover:text-[#0b5cff] hover:border-blue-200 px-3.5 py-2 rounded-full text-xs font-black shadow-sm transition-all cursor-pointer active:scale-95"
+            >
+              <svg className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin text-[#0b5cff]' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+              </svg>
+              Sync
+            </button>
+
+            <button
+              onClick={onLogout}
+              className="hidden md:flex items-center gap-1.5 bg-white border border-rose-200 text-rose-600 hover:bg-rose-600 hover:text-white hover:border-rose-600 px-4 py-2 rounded-full text-xs font-black shadow-sm transition-all cursor-pointer active:scale-95"
+            >
+              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+              </svg>
+              Logout
+            </button>
           </div>
         </div>
 
-        <h3 className="font-black text-xl text-gray-900 mb-4 tracking-tight">My Orders</h3>
-        <div className="space-y-4 mb-8">
-          {myOrders.length === 0 ? (
-            <div className="text-center py-6 bg-gray-50 rounded-2xl border border-dashed border-gray-300 text-gray-500 font-bold text-sm">
-               No orders placed yet. Time to grab some snacks! 🍿
-            </div>
-          ) : (
-            myOrders.map(o => (
-              <div key={o._id} className="p-5 bg-white border border-gray-200 rounded-2xl shadow-sm">
-                <div className="flex justify-between items-start mb-4">
-                  <div>
-                    <span className="text-xs font-bold text-gray-500">Order #{o._id ? o._id.substring(o._id.length - 6) : '---'}</span>
-                    <h4 className="font-black text-lg text-gray-900 mt-1">₹{Number(o.totalAmount).toFixed(0)}</h4>
+        {/* =========================================
+            TOP EQUAL-HEIGHT BENTO ROW
+        ========================================= */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch mb-6">
+
+          {/* LEFT (8 COLS): PROFILE + STATS + LOYALTY */}
+          <div className="lg:col-span-8 relative overflow-hidden rounded-[2rem] bg-gradient-to-br from-[#0b5cff] via-blue-700 to-[#111827] p-6 md:p-7 text-white shadow-[0_20px_50px_rgba(11,92,255,0.2)] flex flex-col justify-between">
+            <div className="absolute -top-20 -right-20 w-56 h-56 bg-white/10 rounded-full blur-3xl pointer-events-none"></div>
+            <div className="absolute -bottom-20 -left-16 w-48 h-48 bg-emerald-400/15 rounded-full blur-3xl pointer-events-none"></div>
+
+            <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-5 pb-5 border-b border-white/15">
+              <div className="flex items-center gap-4">
+                <div className="w-16 h-16 rounded-2xl bg-white/15 backdrop-blur-md border border-white/30 flex items-center justify-center text-2xl font-black uppercase shadow-lg shrink-0">
+                  {user.name.charAt(0)}
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h2 className="text-xl md:text-2xl font-black tracking-tight truncate">{user.name}</h2>
+                    <span className={`text-[10px] font-black px-2.5 py-0.5 rounded-full uppercase tracking-wider ${tier.badge}`}>
+                      ★ {tier.name}
+                    </span>
                   </div>
-                  <span className={`text-[10px] font-black px-3 py-1.5 rounded-lg uppercase tracking-wider ${o.status === 'DELIVERED' ? 'bg-green-100 text-green-700' : 'bg-blue-100 text-blue-700'}`}>
-                    {o.status}
+                  <p className="text-blue-100/80 font-semibold text-xs md:text-sm mt-1 truncate">{user.email}</p>
+                  <span className="inline-flex items-center gap-1.5 text-[10px] font-bold text-emerald-300 mt-1">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                    Verified Zippy Customer
                   </span>
                 </div>
+              </div>
 
-                {/* 🔥 NAYA PREMIUM ITEM LIST FEATURE YAHAN ADD KIYA HAI */}
-                {o.items && o.items.length > 0 && (
-                  <div className="my-4 bg-gray-50/80 rounded-xl p-3 md:p-4 border border-gray-100">
-                    <h5 className="text-[10px] font-black text-gray-400 uppercase tracking-wider mb-3">Items in this packet</h5>
-                    <div className="space-y-3">
-                      {o.items.map((item, idx) => (
-                        <div key={idx} className="flex items-center gap-3">
-                          <div className="w-12 h-12 bg-white rounded-lg flex items-center justify-center p-1 border border-gray-200 shrink-0 shadow-sm">
-                            {/* Images proper render hongi is logic se */}
-                            <img src={getImgSrc(item.imagePath)} alt={item.title} className="w-full h-full object-contain mix-blend-multiply" onError={(e) => e.target.src='https://via.placeholder.com/50'} />
-                          </div>
-                          <div className="flex-1">
-                            <h6 className="text-sm font-bold text-gray-800 line-clamp-1">{item.title}</h6>
-                            <p className="text-[11px] font-bold text-gray-500 mt-0.5">Qty: {item.quantity}</p>
-                          </div>
-                          <span className="text-sm font-black text-gray-900">₹{item.price * item.quantity}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-                {/* 🔥 END OF ITEM LIST */}
-
-                <div className="mt-4 pt-4 border-t border-gray-100">
-                  <div className="flex justify-between text-[10px] md:text-xs font-bold text-gray-400 mb-2">
-                    <span className={getProgress(o.status) >= 25 ? 'text-gray-900' : ''}>Placed</span>
-                    <span className={getProgress(o.status) >= 50 ? 'text-blue-600' : ''}>Packing</span>
-                    <span className={getProgress(o.status) >= 75 ? 'text-blue-600' : ''}>Dispatched</span>
-                    <span className={getProgress(o.status) === 100 ? 'text-green-600' : ''}>Delivered</span>
-                  </div>
-                  <div className="w-full bg-gray-100 rounded-full h-2.5 overflow-hidden">
-                    <div 
-                      className={`h-2.5 rounded-full transition-all duration-1000 ease-out ${o.status === 'DELIVERED' ? 'bg-green-500' : 'bg-blue-500'}`} 
-                      style={{ width: `${getProgress(o.status)}%` }}
-                    ></div>
-                  </div>
+              {/* 3-Column Stats */}
+              <div className="grid grid-cols-3 gap-2.5 md:min-w-[300px]">
+                <div className="bg-white/10 backdrop-blur-md border border-white/15 rounded-2xl p-3 text-center">
+                  <p className="text-[10px] font-bold text-blue-100/80 uppercase tracking-wider">Orders</p>
+                  <p className="text-lg md:text-xl font-black text-white mt-0.5">{myOrders.length}</p>
+                </div>
+                <div className="bg-white/10 backdrop-blur-md border border-white/15 rounded-2xl p-3 text-center">
+                  <p className="text-[10px] font-bold text-blue-100/80 uppercase tracking-wider">Spent</p>
+                  <p className="text-lg md:text-xl font-black text-white mt-0.5">₹{totalSpent.toFixed(0)}</p>
+                </div>
+                <div className="bg-emerald-400/15 backdrop-blur-md border border-emerald-300/25 rounded-2xl p-3 text-center">
+                  <p className="text-[10px] font-bold text-emerald-200 uppercase tracking-wider">Saved</p>
+                  <p className="text-lg md:text-xl font-black text-emerald-300 mt-0.5">₹{totalSaved}</p>
                 </div>
               </div>
-            ))
-          )}
+            </div>
+
+            {/* Loyalty Progress Bar */}
+            <div className="relative z-10 mt-5 bg-black/20 rounded-xl p-3.5 border border-white/10">
+              <div className="flex justify-between items-center text-xs font-bold mb-2">
+                <span className="text-blue-100">
+                  {tier.next ? `Shop ₹${tier.next.toFixed(0)} more to unlock next tier` : '🎉 Maximum VIP Tier Unlocked!'}
+                </span>
+                <span className="text-white font-black">{Math.round(tier.progress)}%</span>
+              </div>
+              <div className="w-full bg-white/15 rounded-full h-2 overflow-hidden">
+                <div
+                  className="h-full bg-gradient-to-r from-emerald-300 to-amber-300 rounded-full transition-all duration-700"
+                  style={{ width: `${tier.progress}%` }}
+                ></div>
+              </div>
+            </div>
+          </div>
+
+          {/* RIGHT (4 COLS): 2x2 QUICK ACTION TILES (MATCHES HEIGHT) */}
+          <div className="lg:col-span-4 grid grid-cols-2 gap-3.5">
+            <button
+              onClick={() => setView('home')}
+              className="bg-white rounded-[1.5rem] border border-gray-200/80 p-4 flex flex-col justify-between text-left shadow-sm hover:border-[#0b5cff] hover:shadow-md transition-all cursor-pointer group active:scale-[0.98]"
+            >
+              <div className="w-10 h-10 rounded-xl bg-blue-50 text-[#0b5cff] flex items-center justify-center mb-3 group-hover:scale-105 transition-transform">
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.2" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
+                </svg>
+              </div>
+              <div>
+                <p className="text-sm font-black text-gray-900">Order Again</p>
+                <p className="text-[11px] font-bold text-gray-400 mt-0.5">12-min store</p>
+              </div>
+            </button>
+
+            <button
+              onClick={() => { setAddressInput(savedAddress); setShowAddressModal(true); }}
+              className="bg-white rounded-[1.5rem] border border-gray-200/80 p-4 flex flex-col justify-between text-left shadow-sm hover:border-[#0b5cff] hover:shadow-md transition-all cursor-pointer group active:scale-[0.98]"
+            >
+              <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center mb-3 group-hover:scale-105 transition-transform">
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                </svg>
+              </div>
+              <div className="min-w-0 w-full">
+                <p className="text-sm font-black text-gray-900">Address</p>
+                <p className="text-[11px] font-bold text-gray-400 mt-0.5 truncate">{savedAddress}</p>
+              </div>
+            </button>
+
+            <button
+              onClick={() => setShowReferModal(true)}
+              className="bg-white rounded-[1.5rem] border border-gray-200/80 p-4 flex flex-col justify-between text-left shadow-sm hover:border-[#0b5cff] hover:shadow-md transition-all cursor-pointer group active:scale-[0.98]"
+            >
+              <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center mb-3 group-hover:scale-105 transition-transform">
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.2" d="M12 8v13m0-13V6a2 2 0 112 2h-2zm0 0V5.5A2.5 2.5 0 109.5 8H12zm-7 4h14M5 12a2 2 0 110-4h14a2 2 0 110 4M5 12v7a2 2 0 002 2h10a2 2 0 002-2v-7" />
+                </svg>
+              </div>
+              <div>
+                <p className="text-sm font-black text-gray-900">Refer & Earn</p>
+                <p className="text-[11px] font-bold text-gray-400 mt-0.5">Get ₹50 off</p>
+              </div>
+            </button>
+
+            <button
+              onClick={() => { setHelpOrderId(null); setShowHelpModal(true); }}
+              className="bg-white rounded-[1.5rem] border border-gray-200/80 p-4 flex flex-col justify-between text-left shadow-sm hover:border-[#0b5cff] hover:shadow-md transition-all cursor-pointer group active:scale-[0.98]"
+            >
+              <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center mb-3 group-hover:scale-105 transition-transform">
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.2" d="M18.364 5.636l-3.536 3.536m0 5.656l3.536 3.536M9.172 9.172L5.636 5.636m3.536 9.192l-3.536 3.536M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+              </div>
+              <div>
+                <p className="text-sm font-black text-gray-900">24/7 Support</p>
+                <p className="text-[11px] font-bold text-gray-400 mt-0.5">Zippy Care</p>
+              </div>
+            </button>
+          </div>
         </div>
+
+        {/* =========================================
+            FULL-WIDTH ORDERS TOOLBAR
+        ========================================= */}
+        <div className="bg-white rounded-[1.5rem] border border-gray-200/80 p-4 shadow-sm mb-5 flex flex-col md:flex-row md:items-center justify-between gap-3.5">
+          <div className="flex items-center gap-2.5">
+            <h3 className="font-black text-lg md:text-xl text-gray-900 tracking-tight">My Orders</h3>
+            {activeOrdersCount > 0 && (
+              <span className="bg-blue-100 text-[#0b5cff] text-[10px] font-black px-2.5 py-0.5 rounded-full uppercase">
+                {activeOrdersCount} Live
+              </span>
+            )}
+          </div>
+
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 flex-1 md:justify-end">
+            {myOrders.length > 0 && (
+              <div className="relative flex-1 max-w-md">
+                <svg className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                </svg>
+                <input
+                  type="text"
+                  value={orderSearch}
+                  onChange={(e) => setOrderSearch(e.target.value)}
+                  placeholder="Search item or order ID..."
+                  className="w-full bg-[#f6f7fb] border border-gray-200 rounded-full pl-9 pr-4 py-2 text-xs font-bold text-gray-800 placeholder-gray-400 focus:outline-none focus:bg-white focus:border-[#0b5cff] focus:ring-2 focus:ring-blue-100 transition-all"
+                />
+              </div>
+            )}
+
+            <div className="flex bg-gray-100 p-1 rounded-full self-start sm:self-auto">
+              {[
+                { key: 'ALL', label: `All (${myOrders.length})` },
+                { key: 'ACTIVE', label: `Active (${activeOrdersCount})` },
+                { key: 'DELIVERED', label: 'Delivered' },
+              ].map(tab => (
+                <button
+                  key={tab.key}
+                  onClick={() => setFilterTab(tab.key)}
+                  className={`px-3.5 py-1.5 rounded-full text-[11px] font-black transition-all cursor-pointer ${
+                    filterTab === tab.key
+                      ? 'bg-[#0b5cff] text-white shadow-sm'
+                      : 'text-gray-500 hover:text-gray-900'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* =========================================
+            BALANCED 2-COLUMN ORDERS GRID
+        ========================================= */}
+        {paginatedOrders.length === 0 ? (
+          <div className="bg-white rounded-[2rem] border border-gray-100 shadow-sm p-12 text-center flex flex-col items-center mb-8">
+            <div className="w-16 h-16 bg-blue-50 rounded-2xl flex items-center justify-center text-3xl mb-4">
+              {myOrders.length === 0 ? '🍿' : '🔍'}
+            </div>
+            <h4 className="font-black text-lg text-gray-900">
+              {myOrders.length === 0 ? 'No orders placed yet' : 'No matching orders'}
+            </h4>
+            <p className="text-gray-400 font-semibold text-xs md:text-sm mt-1 max-w-xs">
+              {myOrders.length === 0
+                ? 'Time to grab some snacks and get them delivered in minutes!'
+                : 'Try switching the filter tab or clearing your search.'}
+            </p>
+            {myOrders.length === 0 && (
+              <button
+                onClick={() => setView('home')}
+                className="mt-5 bg-[#0b5cff] text-white text-xs font-black px-6 py-3 rounded-xl hover:bg-blue-700 transition-colors cursor-pointer shadow-md"
+              >
+                Start Shopping →
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 mb-6">
+            {paginatedOrders.map(o => {
+              const progress = getProgress(o.status);
+              const isDelivered = o.status === 'DELIVERED';
+              const shortId = o._id ? o._id.substring(o._id.length - 6).toUpperCase() : '---';
+              const itemCount = o.items ? o.items.length : 0;
+
+              return (
+                <div
+                  key={o._id}
+                  className="bg-white rounded-[1.5rem] border border-gray-200/70 shadow-[0_6px_24px_rgba(0,0,0,0.04)] overflow-hidden hover:shadow-[0_10px_30px_rgba(11,92,255,0.08)] transition-all duration-300 flex flex-col justify-between h-full"
+                >
+                  <div>
+                    {/* Order Card Header */}
+                    <div className="p-4 md:p-5 pb-3.5 flex flex-wrap justify-between items-center gap-2 border-b border-gray-100">
+                      <div>
+                        <button
+                          onClick={() => handleCopyOrderId(o._id)}
+                          className="inline-flex items-center gap-1.5 text-[11px] font-black text-gray-400 hover:text-[#0b5cff] uppercase tracking-wider transition-colors cursor-pointer"
+                        >
+                          Order #{shortId}
+                          <span className="text-[10px] bg-gray-100 text-gray-600 px-1.5 py-0.5 rounded font-bold">
+                            {copiedId === o._id ? '✓ Copied' : 'Copy'}
+                          </span>
+                        </button>
+                        <h4 className="font-black text-xl text-gray-900 mt-0.5">
+                          ₹{Number(o.totalAmount).toFixed(0)}
+                        </h4>
+                      </div>
+
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          onClick={() => setReceiptOrder(o)}
+                          className="text-[11px] font-black text-gray-600 bg-gray-100 hover:bg-gray-200 px-2.5 py-1.5 rounded-full transition-colors cursor-pointer"
+                        >
+                          🧾 Receipt
+                        </button>
+                        <button
+                          onClick={() => { setHelpOrderId(shortId); setShowHelpModal(true); }}
+                          className="text-[11px] font-black text-gray-600 bg-gray-100 hover:bg-gray-200 px-2.5 py-1.5 rounded-full transition-colors cursor-pointer"
+                        >
+                          Help
+                        </button>
+                        <span
+                          className={`inline-flex items-center gap-1.5 text-[10px] font-black px-3 py-1.5 rounded-full uppercase tracking-wider ${
+                            isDelivered
+                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/70'
+                              : 'bg-blue-50 text-[#0b5cff] border border-blue-200/70'
+                          }`}
+                        >
+                          <span className={`w-1.5 h-1.5 rounded-full ${isDelivered ? 'bg-emerald-500' : 'bg-[#0b5cff] animate-pulse'}`}></span>
+                          {o.status}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Items List */}
+                    {itemCount > 0 && (
+                      <div className="px-4 md:px-5 py-3.5 bg-[#fafafc]">
+                        <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2.5">
+                          Items in this packet ({itemCount})
+                        </p>
+                        <div className="space-y-2 max-h-44 overflow-y-auto pr-1">
+                          {o.items.map((item, idx) => (
+                            <div
+                              key={idx}
+                              className="flex items-center gap-3 bg-white p-2.5 rounded-xl border border-gray-100 shadow-[0_2px_8px_rgba(0,0,0,0.02)]"
+                            >
+                              <div className="w-10 h-10 bg-gray-50 rounded-lg flex items-center justify-center p-1 border border-gray-100 shrink-0">
+                                <img
+                                  src={getImgSrc(item.imagePath)}
+                                  alt={item.title}
+                                  className="w-full h-full object-contain mix-blend-multiply"
+                                  onError={(e) => (e.target.src = 'https://via.placeholder.com/50')}
+                                />
+                              </div>
+                              <div className="flex-1 min-w-0">
+                                <h6 className="text-xs font-black text-gray-800 truncate">{item.title}</h6>
+                                <p className="text-[11px] font-bold text-gray-400 mt-0.5">
+                                  Qty: <span className="text-gray-700">{item.quantity}</span>
+                                </p>
+                              </div>
+                              <span className="text-sm font-black text-gray-900 pr-1">
+                                ₹{item.price * item.quantity}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* 4-Step Visual Progress Stepper */}
+                  <div className="px-4 md:px-5 py-3.5 bg-white border-t border-gray-100">
+                    <div className="relative flex justify-between items-center">
+                      <div className="absolute left-0 right-0 top-3 h-1 bg-gray-100 rounded-full z-0"></div>
+                      <div
+                        className={`absolute left-0 top-3 h-1 rounded-full z-0 transition-all duration-1000 ease-out ${
+                          isDelivered ? 'bg-emerald-500' : 'bg-[#0b5cff]'
+                        }`}
+                        style={{ width: `${Math.max(0, ((progress - 25) / 75) * 100)}%` }}
+                      ></div>
+
+                      {steps.map((step, i) => {
+                        const completed = progress >= step.min;
+                        return (
+                          <div key={i} className="relative z-10 flex flex-col items-center">
+                            <div
+                              className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-black border-2 transition-all duration-500 ${
+                                completed
+                                  ? isDelivered
+                                    ? 'bg-emerald-500 border-emerald-500 text-white'
+                                    : 'bg-[#0b5cff] border-[#0b5cff] text-white shadow-[0_0_10px_rgba(11,92,255,0.4)]'
+                                  : 'bg-white border-gray-200 text-gray-300'
+                              }`}
+                            >
+                              {completed ? '✓' : i + 1}
+                            </div>
+                            <span
+                              className={`text-[10px] font-black mt-1 ${
+                                completed ? (isDelivered ? 'text-emerald-600' : 'text-gray-900') : 'text-gray-300'
+                              }`}
+                            >
+                              {step.label}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* PAGINATION CONTROLS */}
+        {filteredOrders.length > ORDERS_PER_PAGE && (
+          <div className="bg-white rounded-2xl border border-gray-200/80 p-3.5 shadow-sm flex items-center justify-between mb-6">
+            <button
+              onClick={() => { setCurrentPage(p => Math.max(1, p - 1)); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+              disabled={safePage === 1}
+              className={`px-4 py-2 rounded-xl text-xs font-black transition-all ${
+                safePage === 1
+                  ? 'bg-gray-100 text-gray-300 cursor-not-allowed'
+                  : 'bg-gray-100 text-gray-800 hover:bg-[#0b5cff] hover:text-white cursor-pointer'
+              }`}
+            >
+              ← Prev
+            </button>
+
+            <span className="text-xs font-black text-gray-600">
+              Page <span className="text-[#0b5cff]">{safePage}</span> of {totalPages}
+            </span>
+
+            <button
+              onClick={() => { setCurrentPage(p => Math.min(totalPages, p + 1)); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+              disabled={safePage === totalPages}
+              className={`px-4 py-2 rounded-xl text-xs font-black transition-all ${
+                safePage === totalPages
+                  ? 'bg-gray-100 text-gray-300 cursor-not-allowed'
+                  : 'bg-gray-100 text-gray-800 hover:bg-[#0b5cff] hover:text-white cursor-pointer'
+              }`}
+            >
+              Next →
+            </button>
+          </div>
+        )}
+
+        {/* MOBILE LOGOUT BUTTON */}
+        <button
+          onClick={onLogout}
+          className="flex md:hidden w-full bg-white text-rose-600 border border-rose-200 hover:bg-rose-600 hover:text-white hover:border-rose-600 transition-all duration-200 font-black py-4 rounded-2xl text-sm shadow-sm cursor-pointer items-center justify-center gap-2 active:scale-[0.99]"
+        >
+          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+          </svg>
+          Logout from Zippy
+        </button>
       </div>
 
-      <button onClick={onLogout} className="w-full bg-rose-50 text-rose-600 border border-rose-200 hover:bg-rose-600 hover:text-white transition-all font-black py-4 rounded-2xl text-lg shadow-sm cursor-pointer">
-        Logout from Zippy
-      </button>
+      {/* MODAL 1: DIGITAL RECEIPT */}
+      {receiptOrder && (
+        <div className="fixed inset-0 z-[120] flex items-center justify-center bg-gray-900/50 backdrop-blur-sm px-4">
+          <div className="bg-white rounded-[2rem] max-w-sm w-full p-6 shadow-2xl animate-fade-in-up border border-gray-100">
+            <div className="flex justify-between items-center pb-4 border-b border-dashed border-gray-200">
+              <div>
+                <h3 className="text-lg font-black text-gray-900">Zippy Receipt</h3>
+                <p className="text-[11px] font-bold text-gray-400">
+                  Order #{receiptOrder._id ? receiptOrder._id.substring(receiptOrder._id.length - 6).toUpperCase() : '---'}
+                </p>
+              </div>
+              <button onClick={() => setReceiptOrder(null)} className="w-8 h-8 rounded-full bg-gray-100 text-gray-500 hover:bg-gray-200 font-bold flex items-center justify-center cursor-pointer">×</button>
+            </div>
+            <div className="py-4 space-y-2.5 max-h-60 overflow-y-auto">
+              {(receiptOrder.items || []).map((item, i) => (
+                <div key={i} className="flex justify-between text-xs font-bold text-gray-700">
+                  <span className="truncate pr-3">{item.quantity}x {item.title}</span>
+                  <span className="text-gray-900 shrink-0">₹{item.price * item.quantity}</span>
+                </div>
+              ))}
+            </div>
+            <div className="pt-4 border-t border-dashed border-gray-200 flex justify-between items-center font-black text-base text-gray-900 mb-5">
+              <span>Total Paid</span>
+              <span className="text-[#0b5cff]">₹{Number(receiptOrder.totalAmount).toFixed(0)}</span>
+            </div>
+            <button onClick={() => setReceiptOrder(null)} className="w-full bg-gray-900 text-white font-black text-xs py-3.5 rounded-xl hover:bg-black transition-colors cursor-pointer">
+              Done
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 2: SAVED ADDRESS */}
+      {showAddressModal && (
+        <div className="fixed inset-0 z-[120] flex items-center justify-center bg-gray-900/50 backdrop-blur-sm px-4">
+          <div className="bg-white rounded-[2rem] max-w-sm w-full p-6 shadow-2xl animate-fade-in-up border border-gray-100">
+            <div className="flex justify-between items-center mb-4">
+              <h3 className="text-lg font-black text-gray-900">Delivery Address</h3>
+              <button onClick={() => setShowAddressModal(false)} className="w-8 h-8 rounded-full bg-gray-100 text-gray-500 hover:bg-gray-200 font-bold flex items-center justify-center cursor-pointer">×</button>
+            </div>
+            <textarea
+              rows={3}
+              value={addressInput}
+              onChange={(e) => setAddressInput(e.target.value)}
+              placeholder="Enter room number, hostel, or street address..."
+              className="w-full bg-[#f6f7fb] border border-gray-200 rounded-xl p-3 text-xs font-bold text-gray-800 focus:outline-none focus:border-[#0b5cff] mb-4"
+            />
+            <button onClick={handleSaveAddress} className="w-full bg-[#0b5cff] text-white font-black text-xs py-3.5 rounded-xl hover:bg-blue-700 transition-colors cursor-pointer">
+              Save Address
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 3: REFER & EARN */}
+      {showReferModal && (
+        <div className="fixed inset-0 z-[120] flex items-center justify-center bg-gray-900/50 backdrop-blur-sm px-4">
+          <div className="bg-white rounded-[2rem] max-w-sm w-full p-6 shadow-2xl animate-fade-in-up border border-gray-100 text-center">
+            <div className="w-14 h-14 bg-amber-50 text-amber-500 rounded-2xl flex items-center justify-center text-3xl mx-auto mb-3">🎁</div>
+            <h3 className="text-lg font-black text-gray-900">Refer & Earn ₹50</h3>
+            <p className="text-xs font-semibold text-gray-500 mt-1 mb-4">
+              Share your code with friends. They get ₹50 off their first Zippy order!
+            </p>
+            <div className="bg-[#f6f7fb] border border-dashed border-blue-300 rounded-xl py-3 px-4 font-black text-[#0b5cff] tracking-widest text-sm mb-4">
+              {referralCode}
+            </div>
+            <div className="flex gap-2">
+              <button
+                onClick={() => {
+                  navigator.clipboard?.writeText(referralCode);
+                  setCopiedRefer(true);
+                  setTimeout(() => setCopiedRefer(false), 1500);
+                }}
+                className="flex-1 bg-[#0b5cff] text-white font-black text-xs py-3.5 rounded-xl hover:bg-blue-700 transition-colors cursor-pointer"
+              >
+                {copiedRefer ? '✓ Copied!' : 'Copy Code'}
+              </button>
+              <button onClick={() => setShowReferModal(false)} className="px-4 bg-gray-100 text-gray-700 font-black text-xs py-3.5 rounded-xl hover:bg-gray-200 cursor-pointer">
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 4: HELP & SUPPORT */}
+      {showHelpModal && (
+        <div className="fixed inset-0 z-[120] flex items-center justify-center bg-gray-900/50 backdrop-blur-sm px-4">
+          <div className="bg-white rounded-[2rem] max-w-sm w-full p-6 shadow-2xl animate-fade-in-up border border-gray-100">
+            <div className="flex justify-between items-center mb-4">
+              <h3 className="text-lg font-black text-gray-900">Zippy Support</h3>
+              <button onClick={() => setShowHelpModal(false)} className="w-8 h-8 rounded-full bg-gray-100 text-gray-500 hover:bg-gray-200 font-bold flex items-center justify-center cursor-pointer">×</button>
+            </div>
+            <p className="text-xs font-semibold text-gray-500 mb-5 leading-relaxed">
+              {helpOrderId
+                ? `Need help with Order #${helpOrderId}? Reach out to our team and we will resolve it immediately.`
+                : 'Facing an issue with a live order, missing item, or payment? Reach out to us directly.'}
+            </p>
+            <div className="space-y-2.5">
+              <a
+                href={`mailto:support@zippygroceries.com?subject=${encodeURIComponent(helpOrderId ? `Help with Order #${helpOrderId}` : 'Zippy Order Support')}`}
+                className="w-full bg-[#0b5cff] text-white font-black text-xs py-3.5 rounded-xl flex items-center justify-center gap-2 hover:bg-blue-700 transition-colors"
+              >
+                ✉️ Email Support Team
+              </a>
+              <button onClick={() => setShowHelpModal(false)} className="w-full bg-gray-100 text-gray-700 font-black text-xs py-3.5 rounded-xl hover:bg-gray-200 transition-colors cursor-pointer">
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
