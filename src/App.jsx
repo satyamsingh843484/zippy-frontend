@@ -891,10 +891,7 @@ const filteredProducts = activeTheme === 'All'
   {/* ── Content ── */}
   <div className="relative z-10 ml-2 max-w-2xl">
 
-    {/* Eyebrow */}
-    <p className="zzs-inter text-[10px] md:text-[11px] font-bold text-white/70 uppercase tracking-[0.28em] mb-2">
-      ⚡ Limited time · This week only
-    </p>
+    
 
     {/* Headline — serif italic + shimmer */}
     <h2 className="zzs-serif italic text-[38px] md:text-[64px] lg:text-[72px] leading-[0.95] tracking-[-0.02em] mb-1">
