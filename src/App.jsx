@@ -248,7 +248,7 @@ export default function App() {
   const cartItemCount = cart.reduce((total, item) => total + item.quantity, 0);
 
   return (
-    <div className="min-h-screen bg-[#fafafa] text-gray-900 font-sans overflow-x-hidden selection:bg-blue-200 selection:text-blue-900 pb-28 md:pb-0 relative z-0">
+    <div className="zz-page-gradient-subtle text-[#0f172a] font-sans overflow-x-hidden selection:bg-indigo-200 selection:text-indigo-900 pb-28 md:pb-0 relative z-0">
       {/* ========================================== */}
       {editingProduct && (
         <EditProductModal 
@@ -257,57 +257,147 @@ export default function App() {
         />
       )}
       {/* ========================================== */}
-      <style>{`
-        @keyframes fadeInUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
-        .animate-fade-in-up { animation: fadeInUp 0.6s ease-out forwards; }
-        
-        .hide-scroll::-webkit-scrollbar { display: none; }
-        
-        .shimmer {
-          background: rgba(200,200,200,0.15);
-          background-image: linear-gradient(to right, rgba(200,200,200,0) 0%, rgba(200,200,200,0.15) 20%, rgba(200,200,200,0) 40%, rgba(200,200,200,0) 100%);
-          background-repeat: no-repeat; background-size: 800px 100%; 
-          animation: placeholderShimmer 1.5s infinite linear forwards;
-        }
-        @keyframes placeholderShimmer { 0% { background-position: -468px 0; } 100% { background-position: 468px 0; } }
-        
-        @keyframes float {
-          0% { transform: translateY(0px) rotate(0deg); }
-          50% { transform: translateY(-20px) rotate(5deg); }
-          100% { transform: translateY(0px) rotate(0deg); }
-        }
-        .animate-float { animation: float 10s ease-in-out infinite; }
+<style>{`
+  :root {
+    --zz-primary: #4f46e5;
+    --zz-primary-hover: #4338ca;
+    --zz-primary-soft: #eef2ff;
+    --zz-accent: #f59e0b;
+    --zz-surface: #ffffff;
+    --zz-surface-soft: #f8f7f4;
+    --zz-border: #e7e5e4;
+    --zz-text: #0f172a;
+    --zz-text-muted: #64748b;
+    --zz-success: #059669;
+    --zz-danger: #dc2626;
+  }
+  html.dark {
+    --zz-primary: #6366f1;
+    --zz-surface: #14141c;
+    --zz-surface-soft: #0a0a0f;
+    --zz-border: #262633;
+    --zz-text: #f3f4f6;
+    --zz-text-muted: #9ca3af;
+  }
 
-        /* 💥 NAYA PREMIUM UI & GAMIFICATION CSS 💥 */
-        .sunlit-glow {
-          background: radial-gradient(circle at top left, rgba(255, 245, 200, 0.6) 0%, rgba(255, 255, 255, 0) 60%);
-        }
-        
-        .studio-shadow {
-          box-shadow: 0 20px 40px -10px rgba(0,0,0,0.06), inset 0 2px 10px rgba(255,255,255,0.7);
-        }
-        
-        .scratch-card-pattern {
-          background-image: repeating-linear-gradient(45deg, #cbd5e1 25%, transparent 25%, transparent 75%, #cbd5e1 75%, #cbd5e1), repeating-linear-gradient(45deg, #cbd5e1 25%, #e2e8f0 25%, #e2e8f0 75%, #cbd5e1 75%, #cbd5e1);
-          background-position: 0 0, 10px 10px;
-          background-size: 20px 20px;
-        }
-        
-        .animate-pop-in {
-          animation: popIn 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
-        }
-        
-        @keyframes popIn {
+  @keyframes fadeInUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+  .animate-fade-in-up { animation: fadeInUp 0.6s ease-out forwards; }
+  
+  .hide-scroll::-webkit-scrollbar { display: none; }
+  
+  .shimmer {
+    background: rgba(200,200,200,0.15);
+    background-image: linear-gradient(to right, rgba(200,200,200,0) 0%, rgba(200,200,200,0.15) 20%, rgba(200,200,200,0) 40%, rgba(200,200,200,0) 100%);
+    background-repeat: no-repeat; background-size: 800px 100%; 
+    animation: placeholderShimmer 1.5s infinite linear forwards;
+  }
+  @keyframes placeholderShimmer { 0% { background-position: -468px 0; } 100% { background-position: 468px 0; } }
+  
+  @keyframes float {
+    0% { transform: translateY(0px) rotate(0deg); }
+    50% { transform: translateY(-20px) rotate(5deg); }
+    100% { transform: translateY(0px) rotate(0deg); }
+  }
+  .animate-float { animation: float 10s ease-in-out infinite; }
+
+  .sunlit-glow {
+    background: radial-gradient(circle at top left, rgba(255, 245, 200, 0.6) 0%, rgba(255, 255, 255, 0) 60%);
+  }
+  
+  .studio-shadow {
+    box-shadow: 0 20px 40px -10px rgba(0,0,0,0.06), inset 0 2px 10px rgba(255,255,255,0.7);
+  }
+  
+  .scratch-card-pattern {
+    background-image: repeating-linear-gradient(45deg, #cbd5e1 25%, transparent 25%, transparent 75%, #cbd5e1 75%, #cbd5e1), repeating-linear-gradient(45deg, #cbd5e1 25%, #e2e8f0 25%, #e2e8f0 75%, #cbd5e1 75%, #cbd5e1);
+    background-position: 0 0, 10px 10px;
+    background-size: 20px 20px;
+  }
+  
+  .animate-pop-in {
+    animation: popIn 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+  }
+  
+          @keyframes popIn {
           0% { transform: scale(0.8); opacity: 0; }
           100% { transform: scale(1); opacity: 1; }
+        }
+
+        /* ═══════════════════════════════════════════
+           🌌 ULTRA-PREMIUM GRADIENT THEME
+           ═══════════════════════════════════════════ */
+        .zz-page-gradient-subtle {
+          background: linear-gradient(
+            180deg,
+            #0f0c29 0%,
+            #1e1b4b 8%,
+            #312e81 18%,
+            #4338ca 30%,
+            #6366f1 42%,
+            #a5b4fc 58%,
+            #e0e7ff 72%,
+            #f5f3ff 84%,
+            #f8f7f4 100%
+          );
+          min-height: 100vh;
+        }
+
+        .zz-header-gradient {
+          background: linear-gradient(
+            180deg,
+            #0f0c29 0%,
+            #1e1b4b 30%,
+            #312e81 60%,
+            #4338ca 85%,
+            #4f46e5 100%
+          );
+        }
+
+        .zz-top-glow {
+          position: relative;
+        }
+        .zz-top-glow::before {
+          content: '';
+          position: absolute;
+          inset: 0;
+          background: radial-gradient(
+            ellipse 80% 40% at 50% 0%,
+            rgba(139, 92, 246, 0.35) 0%,
+            rgba(139, 92, 246, 0.1) 40%,
+            transparent 70%
+          );
+          pointer-events: none;
+          z-index: 0;
+        }
+
+        html.dark .zz-page-gradient-subtle {
+          background: linear-gradient(
+            180deg,
+            #05050a 0%,
+            #0a0a1a 15%,
+            #14141c 35%,
+            #1a1a25 55%,
+            #14141c 75%,
+            #0a0a0f 100%
+          );
+        }
+
+        html.dark .zz-header-gradient {
+          background: linear-gradient(
+            180deg,
+            #05050a 0%,
+            #0a0a1a 40%,
+            #14141c 70%,
+            #1a1a25 100%
+          );
         }
 
       `}</style>
 
       {/* --- AESTHETIC BACKGROUND BLOBS --- */}
       <div className="fixed inset-0 overflow-hidden pointer-events-none -z-10">
-        <div className="absolute -top-32 -left-32 w-96 h-96 bg-blue-100 rounded-full mix-blend-multiply filter blur-[100px] opacity-60 animate-float"></div>
-        <div className="absolute top-1/4 -right-32 w-96 h-96 bg-rose-100 rounded-full mix-blend-multiply filter blur-[100px] opacity-60 animate-float" style={{ animationDelay: '2s' }}></div>
+        <div className="absolute -top-32 -left-32 w-96 h-96 bg-indigo-100 rounded-full mix-blend-multiply filter blur-[100px] opacity-50"></div>
+<div className="absolute top-1/4 -right-32 w-96 h-96 bg-amber-100 rounded-full mix-blend-multiply filter blur-[100px] opacity-50"></div>
       </div>
 
       {/* --- DESKTOP NAVBAR --- */}
@@ -750,18 +840,107 @@ function HomeView({ cart = [], setIsCartOpen, removeFromCart, products, addToCar
   const totalPrice = cart.reduce((total, item) => total + (Number(item.price) * (item.quantity || 1)), 0);
   
   const THEMES = {
-    'All': { bg: 'bg-[#0b5cff]', icon: '🧺', label: 'All' },
-    'Fresh': { bg: 'bg-[#00b259]', icon: '🥑', label: 'Fresh' },
-    'Grocery': { bg: 'bg-[#f97316]', icon: '🌾', label: 'Grocery' },
-    'Electronics': { bg: 'bg-[#334155]', icon: '🎧', label: 'Electronics' },
-    'Fashion': { bg: 'bg-[#db2777]', icon: '👕', label: 'Fashion' },
-    'Beauty': { bg: 'bg-[#9333ea]', icon: '💄', label: 'Beauty' },
-    'Home': { bg: 'bg-[#0891b2]', icon: '🛋️', label: 'Home' },
-    'Kids': { bg: 'bg-[#14b8a6]', icon: '🧸', label: 'Kids' },
-    '50% Off': { bg: 'bg-[#e63946]', icon: '🏷️', label: '50% Off' },
-    'School Time': { bg: 'bg-[#f59e0b]', icon: '🎒', label: 'School Time' },
-    "Father's Day": { bg: 'bg-[#2563eb]', icon: '👨', label: "Father's Day" }
-  };
+  'All': {
+    bg: 'bg-[#4f46e5]',
+    label: 'All',
+    icon: (
+      <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+        <path strokeLinecap="round" strokeLinejoin="round" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />
+      </svg>
+    )
+  },
+  'Fresh': {
+    bg: 'bg-[#059669]',
+    label: 'Fresh',
+    icon: (
+      <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+        <path strokeLinecap="round" strokeLinejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+      </svg>
+    )
+  },
+  'Grocery': {
+    bg: 'bg-[#d97706]',
+    label: 'Grocery',
+    icon: (
+      <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+        <path strokeLinecap="round" strokeLinejoin="round" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" />
+      </svg>
+    )
+  },
+  'Electronics': {
+    bg: 'bg-[#1e293b]',
+    label: 'Electronics',
+    icon: (
+      <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+        <path strokeLinecap="round" strokeLinejoin="round" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+      </svg>
+    )
+  },
+  'Fashion': {
+    bg: 'bg-[#be123c]',
+    label: 'Fashion',
+    icon: (
+      <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+        <path strokeLinecap="round" strokeLinejoin="round" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
+      </svg>
+    )
+  },
+  'Beauty': {
+    bg: 'bg-[#7e22ce]',
+    label: 'Beauty',
+    icon: (
+      <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+        <path strokeLinecap="round" strokeLinejoin="round" d="M7 21a4 4 0 01-4-4V5a2 2 0 012-2h4a2 2 0 012 2v12a4 4 0 01-4 4zm0 0h12a2 2 0 002-2v-4a2 2 0 00-2-2h-2.343M11 7.343l1.657-1.657a2 2 0 012.828 0l2.829 2.829a2 2 0 010 2.828l-8.486 8.485M7 17h.01" />
+      </svg>
+    )
+  },
+  'Home': {
+    bg: 'bg-[#0e7490]',
+    label: 'Home',
+    icon: (
+      <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+        <path strokeLinecap="round" strokeLinejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
+      </svg>
+    )
+  },
+  'Kids': {
+    bg: 'bg-[#0d9488]',
+    label: 'Kids',
+    icon: (
+      <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+        <path strokeLinecap="round" strokeLinejoin="round" d="M14.828 14.828a4 4 0 01-5.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+      </svg>
+    )
+  },
+  '50% Off': {
+    bg: 'bg-[#dc2626]',
+    label: '50% Off',
+    icon: (
+      <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+        <path strokeLinecap="round" strokeLinejoin="round" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z" />
+      </svg>
+    )
+  },
+  'School Time': {
+    bg: 'bg-[#ea580c]',
+    label: 'School Time',
+    icon: (
+      <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+        <path strokeLinecap="round" strokeLinejoin="round" d="M12 14l9-5-9-5-9 5 9 5z" />
+        <path strokeLinecap="round" strokeLinejoin="round" d="M12 14l6.16-3.422a12.083 12.083 0 01.665 6.479A11.952 11.952 0 0012 20.055a11.952 11.952 0 00-6.824-2.998 12.078 12.078 0 01.665-6.479L12 14z" />
+      </svg>
+    )
+  },
+  "Father's Day": {
+    bg: 'bg-[#1d4ed8]',
+    label: "Father's Day",
+    icon: (
+      <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+        <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" />
+      </svg>
+    )
+  }
+};
   
   const currentTheme = THEMES[activeTheme] || THEMES['All'];
 
@@ -774,7 +953,7 @@ const filteredProducts = activeTheme === 'All'
     <div className="w-full pb-10">
       
       {/* 1. DYNAMIC COLOR HEADER SECTION */}
-      <div className={`w-full transition-colors duration-500 rounded-b-[2rem] md:rounded-none shadow-md ${currentTheme.bg}`}>
+      <div className="w-full transition-colors duration-500 rounded-b-[2rem] md:rounded-none shadow-md zz-header-gradient zz-top-glow">
         
         {/* Mobile Header Elements */}
         <div className="md:hidden px-4 pt-4 pb-2 text-white">
@@ -836,9 +1015,9 @@ const filteredProducts = activeTheme === 'All'
            <div className="flex overflow-x-auto hide-scroll gap-6 md:gap-8 px-4 md:px-8 pt-3 md:pt-6 border-b border-white/20">
               {Object.values(THEMES).map((tab) => (
                  <div key={tab.label} onClick={() => setActiveTheme(tab.label)} className="flex flex-col items-center cursor-pointer min-w-max relative pb-3 group">
-                    <span className={`text-2xl mb-1 transition-transform duration-300 ${activeTheme === tab.label ? 'scale-125 drop-shadow-md' : 'opacity-80 group-hover:opacity-100 group-hover:scale-110'}`}>
-                      {tab.icon}
-                    </span>
+                    <span className={`mb-1 transition-all duration-300 ${activeTheme === tab.label ? 'scale-110 text-white drop-shadow-md' : 'text-white/80 group-hover:text-white group-hover:scale-105'}`}>
+  {tab.icon}
+</span>
                     <span className={`text-[11px] md:text-sm font-black transition-all mt-1 ${activeTheme === tab.label ? 'text-white drop-shadow-sm' : 'text-white/70 group-hover:text-white'}`}>
                       {tab.label}
                     </span>
