@@ -145,16 +145,24 @@ export default function App() {
   };
 
   const handleLoginSuccess = (userData) => {
-    setUser(userData); 
-    localStorage.setItem('zippy_user', JSON.stringify(userData));
-    setIsAuthOpen(false);
-    
-    // 🔥 Yahan hum check kar rahe hain ki user kya hai
-    if (userData.role === 'SELLER') { setView('seller'); setCart([]); } 
-    else if (userData.role === 'PENDING_SELLER') { setView('pending'); setCart([]); }
-    else if (userData.role === 'ADMIN') { setView('admin'); setCart([]); } 
-    else { setView('home'); }
-  };
+  setUser(userData);
+  localStorage.setItem('zippy_user', JSON.stringify(userData));
+  setIsAuthOpen(false);
+
+  const role = String(userData?.role || '').toUpperCase();
+  if (role === 'SELLER') {
+    setView('seller');
+    setCart([]);
+  } else if (role === 'PENDING_SELLER' || role === 'REJECTED_SELLER' || role === 'REJECTED') {
+    setView('pending');
+    setCart([]);
+  } else if (role === 'ADMIN') {
+    setView('admin');
+    setCart([]);
+  } else {
+    setView('home');
+  }
+};
 
   const handleLogout = () => {
     setUser(null); localStorage.removeItem('zippy_user'); setCart([]); setView('home');
@@ -413,11 +421,11 @@ export default function App() {
         {view === 'help' && (!user || user.role === 'CUSTOMER') && <HelpView setView={setView} />}
         
         {String(user?.role || '').toUpperCase() === 'SELLER' && (
-          user?.isApproved || String(user?.status || '').toUpperCase() === 'APPROVED' ? (
-            <SellerDashboard user={user} onLogout={handleLogout} />
-          ) : (
-            <PendingApprovalView user={user} onLogout={handleLogout} />
-          )
+          <SellerDashboard user={user} onLogout={handleLogout} />
+        )}
+        {(view === 'pending' ||
+          ['PENDING_SELLER', 'REJECTED_SELLER', 'REJECTED'].includes(String(user?.role || '').toUpperCase())) && (
+          <PendingApprovalView user={user} onLogout={handleLogout} />
         )}
         {view === 'admin' && <AdminDashboardView user={user} onLogout={handleLogout} />}
       </main>
@@ -1722,8 +1730,9 @@ function AuthComponent({ onLogin }) {
    PENDING APPROVAL VIEW (NAYA CODE YAHAN AAYEGA)
 ========================================= */
 function PendingApprovalView({ user, onLogout }) {
+  const role = String(user?.role || '').toUpperCase();
   const status = String(user?.status || '').toUpperCase();
-  const isRejected = status === 'REJECTED' || user?.isRejected === true;
+  const isRejected = role.includes('REJECTED') || status === 'REJECTED' || user?.isRejected === true;
 
   return (
     <div className="min-h-screen bg-[#f6f7fb] flex flex-col items-center justify-center p-4">
