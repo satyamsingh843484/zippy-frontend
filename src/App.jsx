@@ -1047,11 +1047,44 @@ const filteredProducts = activeTheme === 'All'
 
       {/* 2. MAIN PRODUCT GRID */}
       <div className="max-w-[1400px] mx-auto px-4 md:px-8 py-8 animate-fade-in-up">
-        <div className="flex items-center gap-2 mb-6 border-b border-gray-200 pb-4">
-           <span className="text-2xl">🔥</span>
-           <h2 className={`text-xl md:text-2xl font-black uppercase tracking-wide ${activeTheme === 'All' ? 'text-blue-600' : 'text-gray-900'}`}>
-              {activeTheme === 'All' ? 'Lowest Prices Only For You' : `${activeTheme} Highlights`}
-           </h2>
+        <div className="relative mb-6 pb-5">
+          {/* Gradient underline */}
+          <div className={`absolute bottom-0 left-0 right-0 h-[2px] rounded-full ${activeTheme === 'All' ? 'bg-gradient-to-r from-[#4f46e5] via-[#7c3aed] to-transparent' : 'bg-gradient-to-r from-gray-900 via-gray-700 to-transparent'}`}></div>
+
+          <div className="flex items-end justify-between gap-4 flex-wrap">
+            <div className="min-w-0">
+              {/* Eyebrow with accent dot */}
+              <div className="flex items-center gap-2 mb-2">
+                <span className={`w-2 h-2 rounded-full ${activeTheme === 'All' ? 'bg-[#4f46e5]' : 'bg-gray-900'}`}></span>
+                <p className="text-[10px] md:text-[11px] font-black uppercase tracking-[0.24em] text-gray-400">
+                  {activeTheme === 'All' ? 'Handpicked daily' : 'Browse category'}
+                </p>
+              </div>
+
+              {/* Main heading — editorial serif italic accent */}
+              <h2 className="text-2xl md:text-3xl lg:text-4xl font-black tracking-tight leading-[1.05]">
+                {activeTheme === 'All' ? (
+                  <>
+                    <span className={`${activeTheme === 'All' ? 'text-gray-900' : 'text-gray-900'}`}>Lowest Prices</span>
+                    <br className="sm:hidden" />
+                    <span className="sm:ml-2 italic font-serif text-[#4f46e5]">Only For You</span>
+                  </>
+                ) : (
+                  <>
+                    <span className="text-gray-900">{activeTheme}</span>
+                    <span className="ml-2 italic font-serif text-[#4f46e5]">Highlights</span>
+                  </>
+                )}
+              </h2>
+            </div>
+
+            {/* Right side counter badge */}
+            <div className={`shrink-0 hidden sm:flex items-center gap-2 px-4 py-2 rounded-full border ${activeTheme === 'All' ? 'bg-indigo-50 border-indigo-100' : 'bg-gray-50 border-gray-200'}`}>
+              <span className={`text-[11px] font-black uppercase tracking-wider ${activeTheme === 'All' ? 'text-[#4f46e5]' : 'text-gray-700'}`}>
+                {filteredProducts.length} items
+              </span>
+            </div>
+          </div>
         </div>
 
         <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3 md:gap-5">
