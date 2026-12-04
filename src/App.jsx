@@ -3054,24 +3054,29 @@ function SellerDashboard({ user, onLogout }) {
       </div>
 
       <div className="max-w-[1400px] mx-auto px-4 md:px-8 pt-6 md:pt-8 animate-fade-in-up">
-
-        {/* TOP BAR */}
-        <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
-          <div className="flex items-center gap-3.5">
-            <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-[#0b5cff] to-indigo-600 flex items-center justify-center text-white text-xl shadow-lg shadow-blue-500/25">
-              ⚡
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+          <div className="flex items-center justify-between sm:justify-start gap-3.5">
+            <div className="flex items-center gap-3.5">
+              <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-[#0b5cff] to-indigo-600 flex items-center justify-center text-white text-xl shadow-lg shadow-blue-500/25 shrink-0">
+                ⚡
+              </div>
+              <div>
+                <h1 className="text-xl md:text-2xl font-black text-gray-900 tracking-tight leading-none">
+                  Partner Central
+                </h1>
+                <p className="text-xs font-bold text-gray-400 mt-1">
+                  Zippy Seller Hub · {user.name}
+                </p>
+              </div>
             </div>
-            <div>
-              <h1 className="text-xl md:text-2xl font-black text-gray-900 tracking-tight leading-none">
-                Partner Central
-              </h1>
-              <p className="text-xs font-bold text-gray-400 mt-1">
-                Zippy Seller Hub · {user.name}
-              </p>
+
+            <div className="flex sm:hidden items-center gap-1.5 bg-emerald-50 border border-emerald-200 text-emerald-700 px-3 py-1.5 rounded-full text-[10px] font-black shrink-0">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+              Online
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="grid grid-cols-2 sm:flex sm:items-center gap-2.5 w-full sm:w-auto">
             <div className="hidden sm:flex items-center gap-2 bg-emerald-50 border border-emerald-200 text-emerald-700 px-3.5 py-2 rounded-full text-xs font-black">
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
               Store Online
@@ -3079,21 +3084,20 @@ function SellerDashboard({ user, onLogout }) {
 
             <button
               onClick={() => setActiveTab('add')}
-              className="px-4 py-2 rounded-full bg-[#0b5cff] hover:bg-blue-700 text-white font-black text-xs transition-all cursor-pointer shadow-md shadow-blue-500/20"
+              className="w-full sm:w-auto px-4 py-2.5 sm:py-2 rounded-xl sm:rounded-full bg-[#0b5cff] hover:bg-blue-700 text-white font-black text-xs transition-all cursor-pointer shadow-md shadow-blue-500/20 text-center"
             >
               + Add Item
             </button>
 
             <button
               onClick={onLogout}
-              className="px-4 py-2 rounded-full bg-white border border-rose-200 text-rose-600 hover:bg-rose-600 hover:text-white hover:border-rose-600 font-black text-xs transition-all cursor-pointer shadow-2xs"
+              className="w-full sm:w-auto px-4 py-2.5 sm:py-2 rounded-xl sm:rounded-full bg-white border border-rose-200 text-rose-600 hover:bg-rose-600 hover:text-white hover:border-rose-600 font-black text-xs transition-all cursor-pointer shadow-2xs text-center"
             >
               Logout
             </button>
           </div>
         </div>
 
-        {/* HERO BENTO ROW */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch mb-6">
           <div className="lg:col-span-7 relative overflow-hidden rounded-[2rem] bg-gradient-to-br from-[#0b5cff] via-blue-700 to-[#111827] p-6 md:p-7 text-white shadow-[0_20px_50px_rgba(11,92,255,0.22)] flex flex-col justify-between">
             <div className="absolute -top-20 -right-20 w-56 h-56 bg-white/10 rounded-full blur-3xl pointer-events-none"></div>
@@ -3149,26 +3153,26 @@ function SellerDashboard({ user, onLogout }) {
           </div>
         </div>
 
-        {/* CATEGORY / WORKSPACE SWITCHER */}
-        <div className="bg-white rounded-[1.75rem] border border-gray-200/80 p-2 shadow-2xs mb-6 flex flex-wrap gap-2">
+        <div className="bg-white rounded-[1.5rem] sm:rounded-[1.75rem] border border-gray-200/80 p-1.5 sm:p-2 shadow-2xs mb-6 grid grid-cols-3 sm:flex sm:flex-wrap gap-1.5 sm:gap-2">
           {[
-            { id: 'orders', label: 'Live Orders', count: activeOrders, badgeColor: 'bg-amber-100 text-amber-700' },
-            { id: 'inventory', label: 'Inventory', count: products.length, badgeColor: 'bg-blue-100 text-[#0b5cff]' },
-            { id: 'add', label: '+ Restock / Add Item', count: null },
+            { id: 'orders', label: 'Live Orders', shortLabel: 'Orders', count: activeOrders, badgeColor: 'bg-amber-100 text-amber-700' },
+            { id: 'inventory', label: 'Inventory', shortLabel: 'Inventory', count: products.length, badgeColor: 'bg-blue-100 text-[#0b5cff]' },
+            { id: 'add', label: '+ Restock / Add Item', shortLabel: '+ Add Item', count: null },
           ].map(tab => (
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id)}
-              className={`flex-1 sm:flex-none px-5 py-3 rounded-2xl text-xs md:text-sm font-black transition-all cursor-pointer flex items-center justify-center gap-2 ${
+              className={`px-2 py-2.5 sm:px-5 sm:py-3 rounded-xl sm:rounded-2xl text-[11px] sm:text-sm font-black transition-all cursor-pointer flex items-center justify-center gap-1.5 sm:gap-2 whitespace-nowrap ${
                 activeTab === tab.id
                   ? 'bg-gray-900 text-white shadow-md'
                   : 'text-gray-600 hover:bg-gray-100'
               }`}
             >
-              {tab.label}
+              <span className="sm:hidden">{tab.shortLabel}</span>
+              <span className="hidden sm:inline">{tab.label}</span>
               {tab.count !== null && (
                 <span
-                  className={`text-[10px] px-2 py-0.5 rounded-full font-black ${
+                  className={`text-[10px] px-1.5 sm:px-2 py-0.5 rounded-full font-black ${
                     activeTab === tab.id ? 'bg-white/20 text-white' : tab.badgeColor
                   }`}
                 >
@@ -3179,7 +3183,6 @@ function SellerDashboard({ user, onLogout }) {
           ))}
         </div>
 
-        {/* TAB 1: LIVE ORDERS */}
         {activeTab === 'orders' && (
           <div className="bg-white rounded-[2rem] border border-gray-200/80 shadow-[0_12px_40px_-15px_rgba(0,0,0,0.06)] overflow-hidden">
             <div className="p-4 md:p-6 border-b border-gray-100 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
@@ -3324,7 +3327,6 @@ function SellerDashboard({ user, onLogout }) {
           </div>
         )}
 
-        {/* TAB 2: INVENTORY */}
         {activeTab === 'inventory' && (
           <div className="bg-white rounded-[2rem] border border-gray-200/80 shadow-[0_12px_40px_-15px_rgba(0,0,0,0.06)] overflow-hidden">
             <div className="p-4 md:p-6 border-b border-gray-100 space-y-3.5">
@@ -3421,7 +3423,6 @@ function SellerDashboard({ user, onLogout }) {
           </div>
         )}
 
-        {/* TAB 3: ADD / RESTOCK ITEM */}
         {activeTab === 'add' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             <div className="lg:col-span-8 bg-white rounded-[2rem] border border-gray-200/80 shadow-[0_12px_40px_-15px_rgba(0,0,0,0.06)] overflow-hidden">
@@ -3503,7 +3504,6 @@ function SellerDashboard({ user, onLogout }) {
               </form>
             </div>
 
-            {/* LIVE CARD PREVIEW */}
             <div className="lg:col-span-4 bg-white rounded-[2rem] border border-gray-200/80 p-6 shadow-2xs">
               <p className="text-[11px] font-black text-gray-400 uppercase tracking-widest mb-4">
                 Live Storefront Preview
