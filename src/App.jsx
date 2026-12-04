@@ -1231,7 +1231,6 @@ function CategoriesView({ setView, setActiveCategory, addToCart, cart = [], remo
       <div className="fixed inset-0 overflow-hidden pointer-events-none -z-10">
         <div className="absolute -top-36 -right-36 w-[26rem] h-[26rem] bg-blue-200/35 rounded-full blur-[120px]"></div>
         <div className="absolute top-1/3 -left-36 w-[24rem] h-[24rem] bg-indigo-200/30 rounded-full blur-[120px]"></div>
-        <div className="absolute bottom-0 right-1/4 w-[22rem] h-[22rem] bg-emerald-200/25 rounded-full blur-[120px]"></div>
       </div>
 
       <div className="sticky top-0 z-30 bg-[#f4f7fc]/90 backdrop-blur-md border-b border-gray-200/70">
