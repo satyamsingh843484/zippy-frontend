@@ -2840,9 +2840,6 @@ function AdminDashboardView({ user, onLogout }) {
     </div>
   );
 }
-function AdminDashboardView({ user, onLogout }) {
-  // ... your existing AdminDashboardView code ...
-}
 
 function SellerStatusView({ user, onLogout }) {
   const status = String(user?.status || '').toUpperCase();
