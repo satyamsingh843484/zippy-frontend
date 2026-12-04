@@ -248,7 +248,7 @@ export default function App() {
   const cartItemCount = cart.reduce((total, item) => total + item.quantity, 0);
 
   return (
-    <div className="zz-page-gradient-subtle text-[#0f172a] font-sans overflow-x-hidden selection:bg-indigo-200 selection:text-indigo-900 pb-28 md:pb-0 relative z-0">
+    <div className="min-h-screen bg-[#f8f7f4] text-[#0f172a] font-sans overflow-x-hidden selection:bg-indigo-200 selection:text-indigo-900 pb-28 md:pb-0 relative z-0">
       {/* ========================================== */}
       {editingProduct && (
         <EditProductModal 
@@ -318,81 +318,12 @@ export default function App() {
     animation: popIn 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
   }
   
-          @keyframes popIn {
-          0% { transform: scale(0.8); opacity: 0; }
-          100% { transform: scale(1); opacity: 1; }
-        }
+  @keyframes popIn {
+    0% { transform: scale(0.8); opacity: 0; }
+    100% { transform: scale(1); opacity: 1; }
+  }
 
-        /* ═══════════════════════════════════════════
-           🌌 ULTRA-PREMIUM GRADIENT THEME
-           ═══════════════════════════════════════════ */
-        .zz-page-gradient-subtle {
-          background: linear-gradient(
-            180deg,
-            #0f0c29 0%,
-            #1e1b4b 8%,
-            #312e81 18%,
-            #4338ca 30%,
-            #6366f1 42%,
-            #a5b4fc 58%,
-            #e0e7ff 72%,
-            #f5f3ff 84%,
-            #f8f7f4 100%
-          );
-          min-height: 100vh;
-        }
-
-        .zz-header-gradient {
-          background: linear-gradient(
-            180deg,
-            #0f0c29 0%,
-            #1e1b4b 30%,
-            #312e81 60%,
-            #4338ca 85%,
-            #4f46e5 100%
-          );
-        }
-
-        .zz-top-glow {
-          position: relative;
-        }
-        .zz-top-glow::before {
-          content: '';
-          position: absolute;
-          inset: 0;
-          background: radial-gradient(
-            ellipse 80% 40% at 50% 0%,
-            rgba(139, 92, 246, 0.35) 0%,
-            rgba(139, 92, 246, 0.1) 40%,
-            transparent 70%
-          );
-          pointer-events: none;
-          z-index: 0;
-        }
-
-        html.dark .zz-page-gradient-subtle {
-          background: linear-gradient(
-            180deg,
-            #05050a 0%,
-            #0a0a1a 15%,
-            #14141c 35%,
-            #1a1a25 55%,
-            #14141c 75%,
-            #0a0a0f 100%
-          );
-        }
-
-        html.dark .zz-header-gradient {
-          background: linear-gradient(
-            180deg,
-            #05050a 0%,
-            #0a0a1a 40%,
-            #14141c 70%,
-            #1a1a25 100%
-          );
-        }
-
-      `}</style>
+`}</style>
 
       {/* --- AESTHETIC BACKGROUND BLOBS --- */}
       <div className="fixed inset-0 overflow-hidden pointer-events-none -z-10">
@@ -953,7 +884,7 @@ const filteredProducts = activeTheme === 'All'
     <div className="w-full pb-10">
       
       {/* 1. DYNAMIC COLOR HEADER SECTION */}
-      <div className="w-full transition-colors duration-500 rounded-b-[2rem] md:rounded-none shadow-md zz-header-gradient zz-top-glow">
+      <div className={`w-full transition-colors duration-500 rounded-b-[2rem] md:rounded-none shadow-md ${currentTheme.bg}`}>
         
         {/* Mobile Header Elements */}
         <div className="md:hidden px-4 pt-4 pb-2 text-white">
