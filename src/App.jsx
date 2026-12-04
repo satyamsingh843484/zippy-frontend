@@ -328,7 +328,6 @@ export default function App() {
       {/* --- AESTHETIC BACKGROUND BLOBS --- */}
       <div className="fixed inset-0 overflow-hidden pointer-events-none -z-10">
         <div className="absolute -top-32 -left-32 w-96 h-96 bg-indigo-100 rounded-full mix-blend-multiply filter blur-[100px] opacity-50"></div>
-<div className="absolute top-1/4 -right-32 w-96 h-96 bg-amber-100 rounded-full mix-blend-multiply filter blur-[100px] opacity-50"></div>
       </div>
 
       {/* --- DESKTOP NAVBAR --- */}
