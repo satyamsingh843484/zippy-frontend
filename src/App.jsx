@@ -1729,105 +1729,1033 @@ function PendingApprovalView({ onLogout }) {
   );
 }
 
-/* =========================================
-   GOD MODE: SUPER ADMIN DASHBOARD
-========================================= */
 function AdminDashboardView({ user, onLogout }) {
   const [pendingSellers, setPendingSellers] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [autoSync, setAutoSync] = useState(false);
 
-  // Backend se pending sellers mangwa rahe hain
-  const fetchPendingSellers = async () => {
+  const [actionId, setActionId] = useState(null);
+  const [actionType, setActionType] = useState(null);
+  const [bulkProcessing, setBulkProcessing] = useState(false);
+
+  const [searchQuery, setSearchQuery] = useState('');
+  const [sortBy, setSortBy] = useState('newest');
+  const [viewMode, setViewMode] = useState('table'); // 'table' | 'grid'
+  const [activeTab, setActiveTab] = useState('queue'); // 'queue' | 'activity'
+  const [currentPage, setCurrentPage] = useState(1);
+  const ITEMS_PER_PAGE = 8;
+
+  const [selectedSellers, setSelectedSellers] = useState([]);
+  const [inspectedSeller, setInspectedSeller] = useState(null);
+  const [confirmDialog, setConfirmDialog] = useState(null);
+  const [toast, setToast] = useState(null);
+  const [copiedText, setCopiedText] = useState(null);
+
+  const [approvedCount, setApprovedCount] = useState(0);
+  const [rejectedCount, setRejectedCount] = useState(0);
+  const [activityLog, setActivityLog] = useState([]);
+  const [sellerNotes, setSellerNotes] = useState(() => {
     try {
+      return JSON.parse(localStorage.getItem('zippy_admin_seller_notes') || '{}');
+    } catch {
+      return {};
+    }
+  });
+  const [noteDraft, setNoteDraft] = useState('');
+
+  const showToast = (message, type = 'success') => {
+    setToast({ message, type });
+    setTimeout(() => setToast(null), 3500);
+  };
+
+  const pushActivity = (action, sellerName, sellerEmail) => {
+    const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    setActivityLog(prev => [
+      { id: Date.now() + Math.random(), action, sellerName, sellerEmail, time },
+      ...prev.slice(0, 49),
+    ]);
+  };
+
+  const fetchPendingSellers = async (silent = false) => {
+    try {
+      if (!silent) setLoading(true);
+      else setIsRefreshing(true);
       const res = await fetch(`${API_URL}/admin/pending-sellers`);
       const data = await res.json();
-      setPendingSellers(data);
+      setPendingSellers(Array.isArray(data) ? data : []);
     } catch (err) {
       console.error("Error fetching sellers:", err);
+      showToast("Failed to load applications", 'error');
+    } finally {
+      setLoading(false);
+      setIsRefreshing(false);
     }
   };
 
   useEffect(() => {
-    fetchPendingSellers();
+    fetchPendingSellers(false);
   }, []);
 
-  // Approve button ka function
-  const handleApprove = async (sellerId) => {
-    const isConfirmed = window.confirm("Are you sure you want to approve this seller?");
-    if (!isConfirmed) return;
+  useEffect(() => {
+    if (!autoSync) return;
+    const interval = setInterval(() => fetchPendingSellers(true), 15000);
+    return () => clearInterval(interval);
+  }, [autoSync]);
 
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, sortBy]);
+
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        if (!actionId) {
+          setConfirmDialog(null);
+          setInspectedSeller(null);
+        }
+      }
+      if (e.key === '/' && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'TEXTAREA') {
+        e.preventDefault();
+        document.getElementById('zippy-admin-search')?.focus();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [actionId]);
+
+  const handleCopy = (text, label) => {
+    if (!text) return;
+    navigator.clipboard?.writeText(text);
+    setCopiedText(label);
+    setTimeout(() => setCopiedText(null), 1500);
+  };
+
+  const openInspector = (seller) => {
+    setInspectedSeller(seller);
+    setNoteDraft(sellerNotes[seller._id] || '');
+  };
+
+  const saveSellerNote = (sellerId) => {
+    const updated = { ...sellerNotes, [sellerId]: noteDraft.trim() };
+    setSellerNotes(updated);
+    localStorage.setItem('zippy_admin_seller_notes', JSON.stringify(updated));
+    showToast("Admin note saved", 'success');
+  };
+
+  const handleApprove = async (seller) => {
+    const sellerId = seller._id;
+    setActionId(sellerId);
+    setActionType('approve');
     try {
-      const res = await fetch(`${API_URL}/admin/approve-seller/${sellerId}`, { 
-        method: 'PUT' 
-      });
-      
+      const res = await fetch(`${API_URL}/admin/approve-seller/${sellerId}`, { method: 'PUT' });
       if (res.ok) {
-        alert("Seller Approved Successfully! 🚀");
-        // Screen se us seller ko turant hata do
-        setPendingSellers(pendingSellers.filter(s => s._id !== sellerId));
+        setPendingSellers(prev => prev.filter(s => s._id !== sellerId));
+        setApprovedCount(c => c + 1);
+        setSelectedSellers(prev => prev.filter(id => id !== sellerId));
+        if (inspectedSeller?._id === sellerId) setInspectedSeller(null);
+        pushActivity('APPROVED', seller.name || 'Unnamed Seller', seller.email || '');
+        showToast(`${seller.name || 'Seller'} approved successfully`, 'success');
       } else {
-        alert("Something went wrong!");
+        showToast("Approval failed. Server error.", 'error');
       }
     } catch (err) {
       console.error(err);
+      showToast("Network error while approving.", 'error');
+    } finally {
+      setActionId(null);
+      setActionType(null);
+      setConfirmDialog(null);
     }
   };
 
+  const handleReject = async (seller) => {
+    const sellerId = seller._id;
+    setActionId(sellerId);
+    setActionType('reject');
+    try {
+      const res = await fetch(`${API_URL}/admin/reject-seller/${sellerId}`, { method: 'PUT' });
+      if (res.ok) {
+        setPendingSellers(prev => prev.filter(s => s._id !== sellerId));
+        setRejectedCount(c => c + 1);
+        setSelectedSellers(prev => prev.filter(id => id !== sellerId));
+        if (inspectedSeller?._id === sellerId) setInspectedSeller(null);
+        pushActivity('REJECTED', seller.name || 'Unnamed Seller', seller.email || '');
+        showToast(`${seller.name || 'Application'} rejected`, 'success');
+      } else {
+        showToast("Reject endpoint not configured.", 'error');
+      }
+    } catch (err) {
+      console.error(err);
+      showToast("Network error while rejecting.", 'error');
+    } finally {
+      setActionId(null);
+      setActionType(null);
+      setConfirmDialog(null);
+    }
+  };
+
+  const handleBulkAction = async (type) => {
+    if (selectedSellers.length === 0 || bulkProcessing) return;
+    const label = type === 'approve' ? 'approve' : 'reject';
+    if (!window.confirm(`Are you sure you want to ${label} ${selectedSellers.length} seller(s)?`)) return;
+
+    setBulkProcessing(true);
+    const ids = [...selectedSellers];
+    let successCount = 0;
+
+    for (const id of ids) {
+      const target = pendingSellers.find(s => s._id === id);
+      try {
+        const endpoint = type === 'approve'
+          ? `${API_URL}/admin/approve-seller/${id}`
+          : `${API_URL}/admin/reject-seller/${id}`;
+        const res = await fetch(endpoint, { method: 'PUT' });
+        if (res.ok) {
+          successCount++;
+          setPendingSellers(prev => prev.filter(s => s._id !== id));
+          if (type === 'approve') setApprovedCount(c => c + 1);
+          else setRejectedCount(c => c + 1);
+          if (target) {
+            pushActivity(type === 'approve' ? 'APPROVED' : 'REJECTED', target.name || 'Unnamed Seller', target.email || '');
+          }
+        }
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    setSelectedSellers([]);
+    setBulkProcessing(false);
+    showToast(
+      `${successCount} of ${ids.length} seller(s) ${type === 'approve' ? 'approved' : 'rejected'}`,
+      successCount > 0 ? 'success' : 'error'
+    );
+  };
+
+  const handleExportCSV = () => {
+    if (filteredSellers.length === 0) {
+      showToast("No sellers to export", 'error');
+      return;
+    }
+    const headers = ['ID', 'Name', 'Email', 'Admin Note'];
+    const rows = filteredSellers.map(s => [
+      s._id || '',
+      `"${String(s.name || '').replace(/"/g, '""')}"`,
+      `"${String(s.email || '').replace(/"/g, '""')}"`,
+      `"${String(sellerNotes[s._id] || '').replace(/"/g, '""')}"`,
+    ]);
+    const csvContent = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', `zippy-pending-sellers-${new Date().toISOString().slice(0, 10)}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    showToast(`Exported ${filteredSellers.length} applications to CSV`, 'success');
+  };
+
+  const toggleSelect = (id) => {
+    setSelectedSellers(prev =>
+      prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]
+    );
+  };
+
+  const filteredSellers = pendingSellers
+    .filter(s => {
+      const q = searchQuery.trim().toLowerCase();
+      if (!q) return true;
+      return (
+        String(s.name || '').toLowerCase().includes(q) ||
+        String(s.email || '').toLowerCase().includes(q) ||
+        String(s._id || '').toLowerCase().includes(q)
+      );
+    })
+    .sort((a, b) => {
+      if (sortBy === 'name') return String(a.name || '').localeCompare(String(b.name || ''));
+      if (sortBy === 'email') return String(a.email || '').localeCompare(String(b.email || ''));
+      if (sortBy === 'oldest') return String(a._id || '').localeCompare(String(b._id || ''));
+      return String(b._id || '').localeCompare(String(a._id || ''));
+    });
+
+  const totalPages = Math.max(1, Math.ceil(filteredSellers.length / ITEMS_PER_PAGE));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedSellers = filteredSellers.slice(
+    (safePage - 1) * ITEMS_PER_PAGE,
+    safePage * ITEMS_PER_PAGE
+  );
+
+  const toggleSelectAllOnPage = () => {
+    const pageIds = paginatedSellers.map(s => s._id);
+    const allSelected = pageIds.length > 0 && pageIds.every(id => selectedSellers.includes(id));
+    if (allSelected) {
+      setSelectedSellers(prev => prev.filter(id => !pageIds.includes(id)));
+    } else {
+      setSelectedSellers(prev => Array.from(new Set([...prev, ...pageIds])));
+    }
+  };
+
+  const totalReviewed = approvedCount + rejectedCount;
+  const approvalRate = totalReviewed > 0 ? Math.round((approvedCount / totalReviewed) * 100) : 100;
+  const queueProgress = (pendingSellers.length + totalReviewed) > 0
+    ? Math.round((totalReviewed / (pendingSellers.length + totalReviewed)) * 100)
+    : 100;
+
   return (
-    <div className="min-h-screen bg-gray-50 pb-20 relative z-10 selection:bg-blue-200">
-      <div className="max-w-[1200px] mx-auto py-10 px-4 animate-fade-in-up">
-        
-        {/* Header */}
-        <div className="bg-gray-900 rounded-[2rem] p-8 flex flex-col md:flex-row justify-between items-center shadow-2xl mb-8">
-          <div className="flex items-center gap-4">
-            <div className="w-16 h-16 bg-blue-500 rounded-2xl flex items-center justify-center text-3xl shadow-lg">👑</div>
-            <div>
-              <h1 className="text-3xl font-black text-white tracking-tight">Admin Control Center</h1>
-              <p className="text-gray-400 font-bold mt-1">Manage Zippy Platform</p>
+    <div className="min-h-screen bg-[#f6f7fb] pb-24 relative z-0 selection:bg-blue-200 selection:text-blue-900">
+      <div className="fixed inset-0 overflow-hidden pointer-events-none -z-10">
+        <div className="absolute -top-40 -left-40 w-[30rem] h-[30rem] bg-blue-200/40 rounded-full mix-blend-multiply filter blur-[120px]"></div>
+        <div className="absolute top-1/3 -right-40 w-[28rem] h-[28rem] bg-indigo-200/40 rounded-full mix-blend-multiply filter blur-[120px]"></div>
+      </div>
+
+      <style>{`
+        @keyframes adminFadeIn {
+          from { opacity: 0; transform: translateY(16px); }
+          to   { opacity: 1; transform: translateY(0); }
+        }
+        .admin-fade-in { animation: adminFadeIn 0.5s cubic-bezier(0.22,1,0.36,1) forwards; }
+
+        @keyframes drawerSlideIn {
+          from { transform: translateX(100%); opacity: 0.6; }
+          to   { transform: translateX(0); opacity: 1; }
+        }
+        .admin-drawer-in { animation: drawerSlideIn 0.3s cubic-bezier(0.22,1,0.36,1) forwards; }
+
+        @keyframes modalPop {
+          from { opacity: 0; transform: translateY(16px) scale(0.96); }
+          to   { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        .admin-modal-pop { animation: modalPop 0.28s cubic-bezier(0.22,1,0.36,1) forwards; }
+
+        @keyframes toastDrop {
+          from { opacity: 0; transform: translate(-50%, -20px); }
+          to   { opacity: 1; transform: translate(-50%, 0); }
+        }
+        .admin-toast-drop { animation: toastDrop 0.3s cubic-bezier(0.22,1,0.36,1) forwards; }
+
+        .admin-checkbox {
+          appearance: none;
+          width: 18px; height: 18px;
+          border: 2px solid #cbd5e1;
+          border-radius: 6px;
+          cursor: pointer;
+          position: relative;
+          transition: all 0.15s;
+          flex-shrink: 0;
+          background: white;
+        }
+        .admin-checkbox:checked {
+          background-color: #0b5cff;
+          border-color: #0b5cff;
+        }
+        .admin-checkbox:checked::after {
+          content: '';
+          position: absolute;
+          left: 5px; top: 1px;
+          width: 4px; height: 9px;
+          border: solid white;
+          border-width: 0 2px 2px 0;
+          transform: rotate(45deg);
+        }
+      `}</style>
+
+      {/* TOAST NOTIFICATION */}
+      {toast && (
+        <div className={`fixed top-6 left-1/2 z-[120] admin-toast-drop px-5 py-3.5 rounded-2xl shadow-[0_20px_50px_rgba(0,0,0,0.18)] text-xs md:text-sm font-black flex items-center gap-3 border bg-white ${
+          toast.type === 'success' ? 'border-emerald-200 text-emerald-700' : 'border-rose-200 text-rose-700'
+        }`}>
+          <span className={`w-2.5 h-2.5 rounded-full ${toast.type === 'success' ? 'bg-emerald-500' : 'bg-rose-500'}`}></span>
+          {toast.message}
+        </div>
+      )}
+
+      {/* CONFIRMATION MODAL */}
+      {confirmDialog && (
+        <div className="fixed inset-0 z-[110] flex items-center justify-center bg-gray-900/55 backdrop-blur-sm px-4">
+          <div className="absolute inset-0" onClick={() => !actionId && setConfirmDialog(null)}></div>
+          <div className="relative bg-white rounded-[2rem] shadow-2xl p-7 max-w-md w-full admin-modal-pop border border-gray-100">
+            <div className={`w-14 h-14 rounded-2xl flex items-center justify-center mb-5 ${
+              confirmDialog.action === 'approve'
+                ? 'bg-emerald-50 border border-emerald-100 text-emerald-600'
+                : 'bg-rose-50 border border-rose-100 text-rose-600'
+            }`}>
+              {confirmDialog.action === 'approve' ? (
+                <svg className="h-7 w-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+              ) : (
+                <svg className="h-7 w-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                </svg>
+              )}
+            </div>
+
+            <h3 className="text-xl font-black text-gray-900 mb-2">
+              {confirmDialog.action === 'approve' ? 'Approve Seller Account?' : 'Reject Seller Application?'}
+            </h3>
+            <p className="text-xs md:text-sm text-gray-500 font-bold mb-5 leading-relaxed">
+              {confirmDialog.action === 'approve'
+                ? 'This seller will immediately gain access to the Zippy Partner portal and can begin listing inventory.'
+                : 'This application will be permanently rejected and removed from the pending queue.'}
+            </p>
+
+            <div className="bg-[#f6f7fb] rounded-2xl p-4 mb-6 border border-gray-200/70 flex items-center gap-3.5">
+              <div className="w-11 h-11 rounded-xl bg-gradient-to-tr from-[#0b5cff] to-indigo-600 flex items-center justify-center text-white font-black text-sm shrink-0">
+                {String(confirmDialog.seller.name || 'S').charAt(0).toUpperCase()}
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="font-black text-sm text-gray-900 truncate">{confirmDialog.seller.name || 'Unnamed Seller'}</p>
+                <p className="text-xs font-bold text-gray-500 truncate">{confirmDialog.seller.email || 'no-email@zippy.com'}</p>
+              </div>
+            </div>
+
+            <div className="flex gap-3">
+              <button
+                onClick={() => setConfirmDialog(null)}
+                disabled={!!actionId}
+                className="flex-1 px-5 py-3 rounded-xl border border-gray-200 bg-white text-gray-700 font-black text-xs md:text-sm hover:bg-gray-50 transition-colors disabled:opacity-50 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() =>
+                  confirmDialog.action === 'approve'
+                    ? handleApprove(confirmDialog.seller)
+                    : handleReject(confirmDialog.seller)
+                }
+                disabled={!!actionId}
+                className={`flex-1 px-5 py-3 rounded-xl text-white font-black text-xs md:text-sm transition-all disabled:opacity-70 cursor-pointer flex items-center justify-center gap-2 shadow-lg ${
+                  confirmDialog.action === 'approve'
+                    ? 'bg-emerald-600 hover:bg-emerald-700 shadow-emerald-500/25'
+                    : 'bg-rose-600 hover:bg-rose-700 shadow-rose-500/25'
+                }`}
+              >
+                {actionId ? (
+                  <>
+                    <span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin"></span>
+                    Processing...
+                  </>
+                ) : confirmDialog.action === 'approve' ? 'Confirm Approve' : 'Confirm Reject'}
+              </button>
             </div>
           </div>
-          <button onClick={onLogout} className="mt-4 md:mt-0 bg-red-500 hover:bg-red-600 text-white px-6 py-3 rounded-xl font-bold transition-all shadow-md cursor-pointer">
-            Admin Logout
-          </button>
         </div>
+      )}
 
-        {/* Pending Requests Section */}
-        <div className="bg-white rounded-[2rem] shadow-sm border border-gray-200 overflow-hidden">
-          <div className="bg-white border-b border-gray-100 px-8 py-6 flex items-center justify-between">
-            <h2 className="text-xl font-black text-gray-900 flex items-center gap-2">
-              Pending Seller Requests 
-              <span className="bg-yellow-100 text-yellow-700 text-xs px-3 py-1 rounded-full">{pendingSellers.length}</span>
-            </h2>
-          </div>
+      {/* SLIDE-OVER APPLICANT INSPECTOR DRAWER */}
+      {inspectedSeller && (
+        <div className="fixed inset-0 z-[100] flex justify-end bg-gray-900/45 backdrop-blur-xs">
+          <div className="flex-1" onClick={() => setInspectedSeller(null)}></div>
+          <div className="w-full max-w-md bg-white h-full shadow-2xl admin-drawer-in flex flex-col justify-between border-l border-gray-200 overflow-y-auto">
+            <div>
+              {/* Drawer Header */}
+              <div className="p-6 bg-gradient-to-br from-[#0b5cff] via-blue-700 to-[#111827] text-white relative overflow-hidden">
+                <div className="absolute -top-12 -right-12 w-36 h-36 bg-white/10 rounded-full blur-2xl"></div>
+                <div className="relative z-10 flex justify-between items-start mb-5">
+                  <span className="text-[10px] font-black uppercase tracking-[0.2em] bg-white/15 border border-white/20 px-3 py-1 rounded-full">
+                    Applicant Inspector
+                  </span>
+                  <button
+                    onClick={() => setInspectedSeller(null)}
+                    className="w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 text-white font-black flex items-center justify-center cursor-pointer transition"
+                  >
+                    ×
+                  </button>
+                </div>
 
-          <div className="p-8">
-            {pendingSellers.length === 0 ? (
-              <div className="text-center py-10">
-                <span className="text-6xl opacity-30 mb-4 block">☕</span>
-                <h3 className="text-xl font-bold text-gray-800">No pending requests.</h3>
-                <p className="text-gray-500">Your platform is all caught up!</p>
+                <div className="relative z-10 flex items-center gap-4">
+                  <div className="w-16 h-16 rounded-2xl bg-white/15 border border-white/30 flex items-center justify-center text-2xl font-black uppercase shadow-lg">
+                    {String(inspectedSeller.name || 'S').charAt(0).toUpperCase()}
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="text-xl font-black truncate">{inspectedSeller.name || 'Unnamed Seller'}</h3>
+                    <p className="text-xs font-semibold text-blue-100/80 truncate mt-0.5">{inspectedSeller.email || 'No email'}</p>
+                    <span className="inline-flex items-center gap-1.5 mt-2 text-[10px] font-black bg-amber-400/20 text-amber-200 border border-amber-300/30 px-2.5 py-0.5 rounded-full uppercase">
+                      <span className="w-1.5 h-1.5 rounded-full bg-amber-300 animate-pulse"></span>
+                      Pending Verification
+                    </span>
+                  </div>
+                </div>
               </div>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {pendingSellers.map((seller) => (
-                  <div key={seller._id} className="bg-white border-2 border-gray-100 rounded-2xl p-6 shadow-sm hover:shadow-lg transition-all flex flex-col">
-                    <div className="w-14 h-14 bg-gray-100 rounded-full flex items-center justify-center text-2xl font-black text-gray-400 mb-4 uppercase">
-                      {seller.name.charAt(0)}
-                    </div>
-                    <h3 className="font-black text-xl text-gray-900">{seller.name}</h3>
-                    <p className="text-gray-500 font-bold text-sm mb-6">{seller.email}</p>
-                    
-                    <button 
-                      onClick={() => handleApprove(seller._id)} 
-                      className="mt-auto w-full bg-green-500 hover:bg-green-600 text-white font-black py-3 rounded-xl shadow-md shadow-green-500/20 hover:-translate-y-1 transition-all cursor-pointer"
+
+              {/* Drawer Body */}
+              <div className="p-6 space-y-5">
+                {/* Metadata */}
+                <div className="bg-[#f6f7fb] rounded-2xl p-4 border border-gray-200/70 space-y-3">
+                  <div className="flex justify-between items-center">
+                    <span className="text-[11px] font-black text-gray-400 uppercase">Application ID</span>
+                    <button
+                      onClick={() => handleCopy(inspectedSeller._id, 'drawer-id')}
+                      className="text-xs font-black text-gray-800 hover:text-[#0b5cff] flex items-center gap-1.5 cursor-pointer"
                     >
-                      Approve Seller
+                      #{String(inspectedSeller._id || '').slice(-8).toUpperCase()}
+                      <span className="text-[10px] bg-white border border-gray-200 px-1.5 py-0.5 rounded">
+                        {copiedText === 'drawer-id' ? '✓' : 'Copy'}
+                      </span>
                     </button>
                   </div>
-                ))}
+                  <div className="flex justify-between items-center">
+                    <span className="text-[11px] font-black text-gray-400 uppercase">Email</span>
+                    <button
+                      onClick={() => handleCopy(inspectedSeller.email, 'drawer-email')}
+                      className="text-xs font-black text-gray-800 hover:text-[#0b5cff] flex items-center gap-1.5 cursor-pointer truncate max-w-[210px]"
+                    >
+                      <span className="truncate">{inspectedSeller.email}</span>
+                      <span className="text-[10px] bg-white border border-gray-200 px-1.5 py-0.5 rounded shrink-0">
+                        {copiedText === 'drawer-email' ? '✓' : 'Copy'}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Automated Readiness Checklist */}
+                <div>
+                  <p className="text-[11px] font-black text-gray-400 uppercase tracking-widest mb-2.5">Quick Readiness Check</p>
+                  <div className="space-y-2">
+                    {[
+                      { label: 'Valid applicant name provided', ok: Boolean(inspectedSeller.name && inspectedSeller.name.trim().length >= 2) },
+                      { label: 'Valid email syntax detected', ok: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(inspectedSeller.email || '') },
+                      { label: 'Unique MongoDB record active', ok: Boolean(inspectedSeller._id) },
+                    ].map((chk, idx) => (
+                      <div key={idx} className="flex items-center justify-between bg-white border border-gray-100 rounded-xl px-3.5 py-2.5 shadow-2xs">
+                        <span className="text-xs font-bold text-gray-700">{chk.label}</span>
+                        <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${chk.ok ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>
+                          {chk.ok ? '✓ Pass' : 'Check'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Private Admin Notes (Local) */}
+                <div>
+                  <div className="flex justify-between items-center mb-2">
+                    <p className="text-[11px] font-black text-gray-400 uppercase tracking-widest">Private Admin Note</p>
+                    <span className="text-[10px] font-bold text-gray-400">Saved locally</span>
+                  </div>
+                  <textarea
+                    rows={3}
+                    value={noteDraft}
+                    onChange={(e) => setNoteDraft(e.target.value)}
+                    placeholder="Add verification notes, phone call status, or store location..."
+                    className="w-full bg-[#f6f7fb] border border-gray-200 rounded-xl p-3 text-xs font-bold text-gray-800 focus:outline-none focus:bg-white focus:border-[#0b5cff] focus:ring-2 focus:ring-blue-100 transition-all"
+                  />
+                  <button
+                    onClick={() => saveSellerNote(inspectedSeller._id)}
+                    className="mt-2 text-xs font-black text-[#0b5cff] hover:text-blue-800 cursor-pointer"
+                  >
+                    + Save Note
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Drawer Footer Actions */}
+            <div className="p-5 border-t border-gray-100 bg-gray-50/70 flex gap-3">
+              <button
+                onClick={() => setConfirmDialog({ seller: inspectedSeller, action: 'reject' })}
+                className="flex-1 py-3 rounded-xl text-xs font-black text-rose-600 bg-rose-50 border border-rose-200 hover:bg-rose-600 hover:text-white transition-all cursor-pointer"
+              >
+                Reject
+              </button>
+              <button
+                onClick={() => setConfirmDialog({ seller: inspectedSeller, action: 'approve' })}
+                className="flex-1 py-3 rounded-xl text-xs font-black text-white bg-[#0b5cff] hover:bg-emerald-600 transition-all cursor-pointer shadow-md"
+              >
+                Approve Seller
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MAIN CONTAINER */}
+      <div className="max-w-[1400px] mx-auto px-4 md:px-8 pt-6 md:pt-8 admin-fade-in">
+
+        {/* TOP BAR */}
+        <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
+          <div className="flex items-center gap-3">
+            <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-[#0b5cff] to-indigo-600 flex items-center justify-center text-white shadow-lg shadow-blue-500/25">
+              <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+              </svg>
+            </div>
+            <div>
+              <h1 className="text-xl md:text-2xl font-black text-gray-900 tracking-tight leading-none">Zippy Admin Console</h1>
+              <p className="text-[11px] font-bold text-gray-400 mt-1">Seller Verification & Platform Governance</p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2.5 flex-wrap">
+            {/* Auto-Sync Toggle */}
+            <button
+              onClick={() => setAutoSync(v => !v)}
+              className={`px-3.5 py-2 rounded-full text-xs font-black border transition-all cursor-pointer flex items-center gap-2 ${
+                autoSync
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                  : 'bg-white border-gray-200 text-gray-600 hover:border-gray-300'
+              }`}
+            >
+              <span className={`w-2 h-2 rounded-full ${autoSync ? 'bg-emerald-500 animate-pulse' : 'bg-gray-300'}`}></span>
+              {autoSync ? 'Live Sync ON' : 'Auto-Sync'}
+            </button>
+
+            <button
+              onClick={handleExportCSV}
+              className="px-3.5 py-2 rounded-full bg-white border border-gray-200 text-gray-700 hover:text-[#0b5cff] hover:border-blue-200 font-black text-xs transition-all cursor-pointer shadow-2xs"
+            >
+              ↓ Export CSV
+            </button>
+
+            <button
+              onClick={() => fetchPendingSellers(true)}
+              className="px-3.5 py-2 rounded-full bg-white border border-gray-200 text-gray-700 hover:text-[#0b5cff] hover:border-blue-200 font-black text-xs transition-all cursor-pointer flex items-center gap-1.5 shadow-2xs"
+            >
+              <svg className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin text-[#0b5cff]' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+              </svg>
+              Refresh
+            </button>
+
+            <button
+              onClick={onLogout}
+              className="px-4 py-2 rounded-full bg-gray-900 hover:bg-rose-600 text-white font-black text-xs transition-all cursor-pointer shadow-md"
+            >
+              Sign Out
+            </button>
+          </div>
+        </div>
+
+        {/* HERO EXECUTIVE BANNER + KPI GRID */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch mb-6">
+
+          {/* Hero Card (7 cols) */}
+          <div className="lg:col-span-7 relative overflow-hidden rounded-[2rem] bg-gradient-to-br from-[#0b5cff] via-blue-700 to-[#111827] p-6 md:p-7 text-white shadow-[0_20px_50px_rgba(11,92,255,0.22)] flex flex-col justify-between">
+            <div className="absolute -top-20 -right-20 w-56 h-56 bg-white/10 rounded-full blur-3xl pointer-events-none"></div>
+            <div className="absolute -bottom-20 -left-16 w-48 h-48 bg-emerald-400/15 rounded-full blur-3xl pointer-events-none"></div>
+
+            <div className="relative z-10 flex items-center justify-between gap-4 pb-5 border-b border-white/15">
+              <div>
+                <span className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-[0.2em] bg-white/15 px-3 py-1 rounded-full text-blue-100 mb-2.5">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                  Operations Active
+                </span>
+                <h2 className="text-2xl md:text-3xl font-black tracking-tight">
+                  Welcome back, {user?.name || 'Admin'}
+                </h2>
+                <p className="text-xs md:text-sm font-semibold text-blue-100/80 mt-1">
+                  {pendingSellers.length > 0
+                    ? `You have ${pendingSellers.length} seller application${pendingSellers.length > 1 ? 's' : ''} awaiting verification.`
+                    : 'Your verification queue is completely clear.'}
+                </p>
+              </div>
+            </div>
+
+            {/* Session Velocity Bar */}
+            <div className="relative z-10 mt-5 bg-black/20 rounded-2xl p-4 border border-white/10">
+              <div className="flex justify-between items-center text-xs font-bold mb-2">
+                <span className="text-blue-100">Session Queue Clearance</span>
+                <span className="text-white font-black">{queueProgress}% Cleared</span>
+              </div>
+              <div className="w-full bg-white/15 rounded-full h-2 overflow-hidden">
+                <div
+                  className="h-full bg-gradient-to-r from-emerald-300 to-cyan-300 rounded-full transition-all duration-700"
+                  style={{ width: `${queueProgress}%` }}
+                ></div>
+              </div>
+            </div>
+          </div>
+
+          {/* 4 KPI Tiles (5 cols) */}
+          <div className="lg:col-span-5 grid grid-cols-2 gap-3.5">
+            {[
+              { label: 'Pending Queue', value: pendingSellers.length, color: 'text-amber-600', bg: 'bg-amber-50', dot: 'bg-amber-500', sub: 'Needs review' },
+              { label: 'Approved', value: approvedCount, color: 'text-emerald-600', bg: 'bg-emerald-50', dot: 'bg-emerald-500', sub: 'This session' },
+              { label: 'Rejected', value: rejectedCount, color: 'text-rose-600', bg: 'bg-rose-50', dot: 'bg-rose-500', sub: 'This session' },
+              { label: 'Approval Rate', value: `${approvalRate}%`, color: 'text-[#0b5cff]', bg: 'bg-blue-50', dot: 'bg-[#0b5cff]', sub: `${totalReviewed} reviewed` },
+            ].map((kpi, idx) => (
+              <div key={idx} className="bg-white rounded-[1.5rem] border border-gray-200/80 p-4 md:p-5 shadow-2xs flex flex-col justify-between hover:border-blue-200 transition-all">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">{kpi.label}</span>
+                  <span className={`w-2 h-2 rounded-full ${kpi.dot}`}></span>
+                </div>
+                <div>
+                  <p className={`text-2xl md:text-3xl font-black tracking-tight ${kpi.color}`}>{kpi.value}</p>
+                  <p className="text-[11px] font-bold text-gray-400 mt-0.5">{kpi.sub}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* MAIN WORKSPACE PANEL */}
+        <div className="bg-white rounded-[2rem] border border-gray-200/80 shadow-[0_12px_40px_-15px_rgba(0,0,0,0.06)] overflow-hidden">
+
+          {/* Toolbar */}
+          <div className="border-b border-gray-100 px-4 md:px-6 py-4 space-y-3">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+
+              {/* Primary Tabs */}
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => setActiveTab('queue')}
+                  className={`px-4 py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${
+                    activeTab === 'queue'
+                      ? 'bg-[#0b5cff] text-white shadow-sm'
+                      : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                  }`}
+                >
+                  Pending Queue ({pendingSellers.length})
+                </button>
+                <button
+                  onClick={() => setActiveTab('activity')}
+                  className={`px-4 py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${
+                    activeTab === 'activity'
+                      ? 'bg-[#0b5cff] text-white shadow-sm'
+                      : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                  }`}
+                >
+                  Audit Log ({activityLog.length})
+                </button>
+              </div>
+
+              {/* Search, Sort, View Toggle */}
+              {activeTab === 'queue' && (
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <div className="relative flex-1 sm:w-64">
+                    <svg className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                    </svg>
+                    <input
+                      id="zippy-admin-search"
+                      type="text"
+                      placeholder="Search name, email, ID... (Press /)"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      className="w-full bg-[#f6f7fb] border border-gray-200 rounded-xl pl-10 pr-3 py-2 text-xs font-bold text-gray-800 placeholder-gray-400 focus:outline-none focus:border-[#0b5cff] focus:bg-white focus:ring-2 focus:ring-blue-100 transition-all"
+                    />
+                  </div>
+
+                  <select
+                    value={sortBy}
+                    onChange={(e) => setSortBy(e.target.value)}
+                    className="bg-[#f6f7fb] border border-gray-200 rounded-xl px-3 py-2 text-xs font-black text-gray-700 focus:outline-none focus:border-[#0b5cff] cursor-pointer"
+                  >
+                    <option value="newest">Newest First</option>
+                    <option value="oldest">Oldest First</option>
+                    <option value="name">Name (A-Z)</option>
+                    <option value="email">Email (A-Z)</option>
+                  </select>
+
+                  <div className="flex bg-gray-100 p-1 rounded-xl">
+                    <button
+                      onClick={() => setViewMode('table')}
+                      className={`px-3 py-1.5 rounded-lg text-[11px] font-black transition cursor-pointer ${
+                        viewMode === 'table' ? 'bg-white text-gray-900 shadow-2xs' : 'text-gray-500'
+                      }`}
+                    >
+                      Table
+                    </button>
+                    <button
+                      onClick={() => setViewMode('grid')}
+                      className={`px-3 py-1.5 rounded-lg text-[11px] font-black transition cursor-pointer ${
+                        viewMode === 'grid' ? 'bg-white text-gray-900 shadow-2xs' : 'text-gray-500'
+                      }`}
+                    >
+                      Grid
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Bulk Action Bar */}
+            {activeTab === 'queue' && selectedSellers.length > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-3 bg-blue-50 border border-blue-200/70 rounded-xl px-4 py-2.5">
+                <p className="text-xs font-black text-[#0b5cff]">
+                  {selectedSellers.length} seller{selectedSellers.length > 1 ? 's' : ''} selected
+                </p>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => setSelectedSellers([])}
+                    disabled={bulkProcessing}
+                    className="text-xs font-black text-gray-600 hover:text-gray-900 px-2 py-1 cursor-pointer"
+                  >
+                    Clear
+                  </button>
+                  <button
+                    onClick={() => handleBulkAction('reject')}
+                    disabled={bulkProcessing}
+                    className="bg-rose-600 hover:bg-rose-700 text-white text-xs font-black px-3.5 py-1.5 rounded-lg transition cursor-pointer disabled:opacity-50"
+                  >
+                    Reject Selected
+                  </button>
+                  <button
+                    onClick={() => handleBulkAction('approve')}
+                    disabled={bulkProcessing}
+                    className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black px-3.5 py-1.5 rounded-lg transition cursor-pointer disabled:opacity-50 shadow-sm"
+                  >
+                    {bulkProcessing ? 'Processing...' : 'Approve Selected'}
+                  </button>
+                </div>
               </div>
             )}
           </div>
+
+          {/* TAB 1: PENDING QUEUE */}
+          {activeTab === 'queue' ? (
+            loading ? (
+              <div className="p-6 space-y-3">
+                {[1, 2, 3, 4, 5].map(i => (
+                  <div key={i} className="h-16 bg-gray-100 rounded-xl animate-pulse"></div>
+                ))}
+              </div>
+            ) : filteredSellers.length === 0 ? (
+              <div className="text-center py-20 px-4">
+                <div className="w-20 h-20 rounded-3xl bg-blue-50 border border-blue-100 flex items-center justify-center mx-auto mb-5 text-3xl">
+                  {searchQuery ? '🔍' : '✅'}
+                </div>
+                <h3 className="text-lg font-black text-gray-900 mb-1">
+                  {searchQuery ? 'No matching sellers found' : 'All caught up!'}
+                </h3>
+                <p className="text-xs md:text-sm font-bold text-gray-400 max-w-sm mx-auto">
+                  {searchQuery
+                    ? 'Try clearing your search or searching by a different email.'
+                    : 'There are no pending seller applications waiting for review right now.'}
+                </p>
+              </div>
+            ) : viewMode === 'table' ? (
+              <>
+                <div className="hidden md:grid grid-cols-12 gap-4 px-6 py-3 bg-[#f9fafb] border-b border-gray-100 items-center">
+                  <div className="col-span-1">
+                    <input
+                      type="checkbox"
+                      className="admin-checkbox"
+                      checked={paginatedSellers.length > 0 && paginatedSellers.every(s => selectedSellers.includes(s._id))}
+                      onChange={toggleSelectAllOnPage}
+                    />
+                  </div>
+                  <div className="col-span-4 text-[10px] font-black text-gray-400 uppercase tracking-widest">Applicant</div>
+                  <div className="col-span-3 text-[10px] font-black text-gray-400 uppercase tracking-widest">Email</div>
+                  <div className="col-span-1 text-[10px] font-black text-gray-400 uppercase tracking-widest">Note</div>
+                  <div className="col-span-3 text-[10px] font-black text-gray-400 uppercase tracking-widest text-right">Actions</div>
+                </div>
+
+                <div className="divide-y divide-gray-100">
+                  {paginatedSellers.map((seller) => {
+                    const isBusy = actionId === seller._id;
+                    const isSelected = selectedSellers.includes(seller._id);
+                    const hasNote = Boolean(sellerNotes[seller._id]);
+
+                    return (
+                      <div
+                        key={seller._id}
+                        className={`grid grid-cols-1 md:grid-cols-12 gap-3 md:gap-4 px-4 md:px-6 py-4 items-center hover:bg-blue-50/30 transition-colors ${
+                          isBusy ? 'opacity-50' : ''
+                        } ${isSelected ? 'bg-blue-50/50' : ''}`}
+                      >
+                        <div className="hidden md:block md:col-span-1">
+                          <input
+                            type="checkbox"
+                            className="admin-checkbox"
+                            checked={isSelected}
+                            onChange={() => toggleSelect(seller._id)}
+                            disabled={isBusy}
+                          />
+                        </div>
+
+                        <div
+                          onClick={() => openInspector(seller)}
+                          className="md:col-span-4 flex items-center gap-3 min-w-0 cursor-pointer group"
+                        >
+                          <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-[#0b5cff] to-indigo-600 flex items-center justify-center text-white font-black text-sm shadow-md shadow-blue-500/20 shrink-0 group-hover:scale-105 transition-transform">
+                            {String(seller.name || 'S').charAt(0).toUpperCase()}
+                          </div>
+                          <div className="min-w-0">
+                            <p className="font-black text-sm text-gray-900 group-hover:text-[#0b5cff] truncate transition-colors">
+                              {seller.name || 'Unnamed Seller'}
+                            </p>
+                            <p className="text-[11px] font-bold text-gray-400 truncate">
+                              #{String(seller._id || '').slice(-6).toUpperCase()}
+                              <span className="md:hidden"> · {seller.email}</span>
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="hidden md:block md:col-span-3 min-w-0">
+                          <p className="text-xs font-bold text-gray-600 truncate">{seller.email || 'no-email@zippy.com'}</p>
+                        </div>
+
+                        <div className="hidden md:block md:col-span-1">
+                          <button
+                            onClick={() => openInspector(seller)}
+                            className={`text-[10px] font-black px-2 py-1 rounded-lg cursor-pointer ${
+                              hasNote ? 'bg-blue-50 text-[#0b5cff]' : 'bg-gray-100 text-gray-400 hover:text-gray-700'
+                            }`}
+                          >
+                            {hasNote ? '📝 View' : '+ Note'}
+                          </button>
+                        </div>
+
+                        <div className="md:col-span-3 flex items-center gap-2 md:justify-end">
+                          <button
+                            onClick={() => openInspector(seller)}
+                            className="px-3 py-2 rounded-xl text-xs font-black text-gray-600 bg-gray-100 hover:bg-gray-200 transition cursor-pointer"
+                          >
+                            Inspect
+                          </button>
+                          <button
+                            onClick={() => setConfirmDialog({ seller, action: 'reject' })}
+                            disabled={isBusy}
+                            className="flex-1 md:flex-none px-3 py-2 rounded-xl text-xs font-black text-rose-600 bg-rose-50 border border-rose-100 hover:bg-rose-600 hover:text-white transition-all cursor-pointer disabled:opacity-50"
+                          >
+                            Reject
+                          </button>
+                          <button
+                            onClick={() => setConfirmDialog({ seller, action: 'approve' })}
+                            disabled={isBusy}
+                            className="flex-1 md:flex-none px-3.5 py-2 rounded-xl text-xs font-black text-white bg-gray-900 hover:bg-emerald-600 transition-all cursor-pointer disabled:opacity-50 shadow-sm"
+                          >
+                            Approve
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
+            ) : (
+              /* GRID VIEW */
+              <div className="p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 bg-[#fafafc]">
+                {paginatedSellers.map((seller) => {
+                  const isSelected = selectedSellers.includes(seller._id);
+                  return (
+                    <div
+                      key={seller._id}
+                      className={`bg-white rounded-2xl border p-5 shadow-2xs hover:shadow-md transition-all flex flex-col justify-between ${
+                        isSelected ? 'border-[#0b5cff] ring-2 ring-blue-100' : 'border-gray-200/80'
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-start justify-between gap-2 mb-4">
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div className="w-11 h-11 rounded-xl bg-gradient-to-tr from-[#0b5cff] to-indigo-600 flex items-center justify-center text-white font-black text-sm shrink-0">
+                              {String(seller.name || 'S').charAt(0).toUpperCase()}
+                            </div>
+                            <div className="min-w-0">
+                              <h4 className="font-black text-sm text-gray-900 truncate">{seller.name || 'Unnamed Seller'}</h4>
+                              <p className="text-[11px] font-bold text-gray-400 truncate">{seller.email}</p>
+                            </div>
+                          </div>
+                          <input
+                            type="checkbox"
+                            className="admin-checkbox"
+                            checked={isSelected}
+                            onChange={() => toggleSelect(seller._id)}
+                          />
+                        </div>
+
+                        {sellerNotes[seller._id] && (
+                          <p className="text-[11px] font-bold text-blue-700 bg-blue-50 rounded-lg px-3 py-2 mb-4 line-clamp-2">
+                            📝 {sellerNotes[seller._id]}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-2 pt-3 border-t border-gray-100">
+                        <button
+                          onClick={() => openInspector(seller)}
+                          className="px-3 py-2 rounded-xl text-xs font-black text-gray-600 bg-gray-100 hover:bg-gray-200 transition cursor-pointer"
+                        >
+                          Inspect
+                        </button>
+                        <button
+                          onClick={() => setConfirmDialog({ seller, action: 'reject' })}
+                          className="flex-1 py-2 rounded-xl text-xs font-black text-rose-600 bg-rose-50 hover:bg-rose-600 hover:text-white transition cursor-pointer"
+                        >
+                          Reject
+                        </button>
+                        <button
+                          onClick={() => setConfirmDialog({ seller, action: 'approve' })}
+                          className="flex-1 py-2 rounded-xl text-xs font-black text-white bg-gray-900 hover:bg-emerald-600 transition cursor-pointer"
+                        >
+                          Approve
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )
+          ) : (
+            /* TAB 2: SESSION AUDIT LOG */
+            <div className="p-6">
+              {activityLog.length === 0 ? (
+                <div className="text-center py-16">
+                  <p className="text-3xl mb-3">📋</p>
+                  <h4 className="font-black text-base text-gray-900">No moderation actions yet</h4>
+                  <p className="text-xs font-bold text-gray-400 mt-1">Approvals and rejections performed in this session will appear here.</p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {activityLog.map(entry => (
+                    <div key={entry.id} className="flex items-center justify-between gap-4 bg-[#f6f7fb] border border-gray-200/70 rounded-2xl px-4 py-3.5">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span className={`text-[10px] font-black px-2.5 py-1 rounded-full uppercase ${
+                          entry.action === 'APPROVED' ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'
+                        }`}>
+                          {entry.action}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="text-xs md:text-sm font-black text-gray-900 truncate">{entry.sellerName}</p>
+                          <p className="text-[11px] font-bold text-gray-400 truncate">{entry.sellerEmail}</p>
+                        </div>
+                      </div>
+                      <span className="text-[11px] font-black text-gray-400 shrink-0">{entry.time}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* PAGINATION FOOTER */}
+          {activeTab === 'queue' && filteredSellers.length > ITEMS_PER_PAGE && (
+            <div className="border-t border-gray-100 px-6 py-4 flex items-center justify-between bg-[#fafafc]">
+              <button
+                onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                disabled={safePage === 1}
+                className="px-4 py-2 rounded-xl text-xs font-black bg-white border border-gray-200 text-gray-700 hover:border-[#0b5cff] hover:text-[#0b5cff] disabled:opacity-40 cursor-pointer transition"
+              >
+                ← Prev
+              </button>
+              <span className="text-xs font-black text-gray-500">
+                Page <span className="text-[#0b5cff]">{safePage}</span> of {totalPages}
+              </span>
+              <button
+                onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                disabled={safePage === totalPages}
+                className="px-4 py-2 rounded-xl text-xs font-black bg-white border border-gray-200 text-gray-700 hover:border-[#0b5cff] hover:text-[#0b5cff] disabled:opacity-40 cursor-pointer transition"
+              >
+                Next →
+              </button>
+            </div>
+          )}
         </div>
+
+        {/* FOOTER */}
+        <div className="flex flex-col sm:flex-row items-center justify-between mt-5 gap-2 px-2">
+          <p className="text-xs font-bold text-gray-400">
+            Zippy Admin Console · Press <kbd className="bg-white border border-gray-200 px-1.5 py-0.5 rounded text-[10px]">/</kbd> to search
+          </p>
+          <p className="text-xs font-bold text-gray-400">
+            Showing {paginatedSellers.length} of {filteredSellers.length} pending applications
+          </p>
+        </div>
+
       </div>
     </div>
   );
