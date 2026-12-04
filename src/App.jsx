@@ -1188,34 +1188,649 @@ const filteredProducts = activeTheme === 'All'
 }
 
 
-/* =========================================
-   NEW COMPONENT: HELP / SUPPORT VIEW
-========================================= */
 function HelpView({ setView }) {
+  const SUPPORT_EMAIL = 'satyamsingh843484@gmail.com';
+  const SUPPORT_PHONE = '+918434849565';
+  const WHATSAPP_NUMBER = '918434849565';
+
+  const QUICK_ISSUES = [
+    { icon: '🚚', title: 'Order Delayed', cat: 'Order & Delivery', msg: 'My order is delayed beyond the estimated time.' },
+    { icon: '📦', title: 'Missing Item', cat: 'Missing / Damaged Item', msg: 'An item was missing or damaged in my delivery.' },
+    { icon: '💳', title: 'Refund Status', cat: 'Payment & Refund', msg: 'I need an update on my pending refund.' },
+    { icon: '🏪', title: 'Seller Help', cat: 'Seller Account', msg: 'I need assistance with my Zippy seller account.' },
+  ];
+
+  const [activeTab, setActiveTab] = useState('ticket');
+  const [copiedField, setCopiedField] = useState(null);
+  const [toast, setToast] = useState(null);
+  const [openFaq, setOpenFaq] = useState(0);
+  const [faqSearch, setFaqSearch] = useState('');
+
+  const [ticketForm, setTicketForm] = useState({
+    name: '',
+    contact: '',
+    orderId: '',
+    category: 'Order & Delivery',
+    priority: 'Normal',
+    message: '',
+  });
+
+  const [tickets, setTickets] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('zippy_support_tickets') || '[]');
+    } catch {
+      return [];
+    }
+  });
+
+  const showToast = (message, type = 'success') => {
+    setToast({ message, type });
+    setTimeout(() => setToast(null), 3000);
+  };
+
+  const handleCopy = (text, key) => {
+    navigator.clipboard?.writeText(text);
+    setCopiedField(key);
+    showToast('Copied to clipboard', 'success');
+    setTimeout(() => setCopiedField(null), 1500);
+  };
+
+  const handleQuickIssue = (category, starterText) => {
+    const presetMessages = QUICK_ISSUES.map(i => i.msg);
+    setTicketForm(prev => ({
+      ...prev,
+      category,
+      message: !prev.message || presetMessages.includes(prev.message) ? starterText : prev.message,
+    }));
+    setActiveTab('ticket');
+    document.getElementById('zippy-support-workspace')?.scrollIntoView({ behavior: 'smooth' });
+  };
+
+  const handleTicketSubmit = (e) => {
+    e.preventDefault();
+    const newTicket = {
+      id: `ZPY-${Math.floor(100000 + Math.random() * 900000)}`,
+      ...ticketForm,
+      status: 'OPEN',
+      createdAt: new Date().toLocaleString([], {
+        day: '2-digit',
+        month: 'short',
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
+    };
+
+    const updated = [newTicket, ...tickets];
+    setTickets(updated);
+    localStorage.setItem('zippy_support_tickets', JSON.stringify(updated));
+
+    setTicketForm({
+      name: '',
+      contact: '',
+      orderId: '',
+      category: 'Order & Delivery',
+      priority: 'Normal',
+      message: '',
+    });
+
+    showToast(`Ticket #${newTicket.id} created!`, 'success');
+    setActiveTab('history');
+  };
+
+  const toggleTicketStatus = (id) => {
+    const updated = tickets.map(t =>
+      t.id === id ? { ...t, status: t.status === 'OPEN' ? 'RESOLVED' : 'OPEN' } : t
+    );
+    setTickets(updated);
+    localStorage.setItem('zippy_support_tickets', JSON.stringify(updated));
+    showToast('Ticket status updated', 'success');
+  };
+
+  const deleteTicket = (id) => {
+    const updated = tickets.filter(t => t.id !== id);
+    setTickets(updated);
+    localStorage.setItem('zippy_support_tickets', JSON.stringify(updated));
+    showToast('Ticket removed', 'success');
+  };
+
+  const buildWhatsAppLink = (ticket) => {
+    const text = ticket
+      ? `Hi Zippy Support, regarding Ticket #${ticket.id} (${ticket.category}${ticket.orderId ? ` | Order: ${ticket.orderId}` : ''}): ${ticket.message}`
+      : `Hi Zippy Support, I need help with my Zippy account/order.`;
+    return `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(text)}`;
+  };
+
+  const buildEmailLink = (ticket) => {
+    const subject = ticket
+      ? `Zippy Support Ticket #${ticket.id} - ${ticket.category}`
+      : 'Zippy Support Request';
+    const body = ticket
+      ? `Ticket ID: ${ticket.id}\nName: ${ticket.name}\nContact: ${ticket.contact}\nOrder ID: ${ticket.orderId || 'N/A'}\nPriority: ${ticket.priority}\n\nIssue:\n${ticket.message}`
+      : 'Hi Zippy Team,\n\nI need assistance with...';
+    return `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  };
+
+  const FAQS = [
+    {
+      q: 'How fast does Zippy deliver orders?',
+      a: 'Most hyper-local orders are packed and delivered within 10 to 20 minutes depending on your distance from the partner store.',
+    },
+    {
+      q: 'What if an item is missing or damaged?',
+      a: 'Raise a ticket under "Missing / Damaged Item" with your Order ID or tap WhatsApp Support. We process instant replacements or refunds within 10 minutes.',
+    },
+    {
+      q: 'How do I cancel an active order?',
+      a: 'Orders can be cancelled before the seller marks them as DISPATCHED. Reach out via Call or WhatsApp with your Order ID for immediate cancellation.',
+    },
+    {
+      q: 'How long does Seller Account verification take?',
+      a: 'Our Admin team reviews new seller applications within 24 hours. If your application was rejected, you can re-apply after the cooldown period.',
+    },
+    {
+      q: 'How will I receive my refund?',
+      a: 'Approved refunds are credited back to your original payment method or UPI within 2 to 5 business days.',
+    },
+  ];
+
+  const filteredFaqs = FAQS.filter(
+    f =>
+      f.q.toLowerCase().includes(faqSearch.trim().toLowerCase()) ||
+      f.a.toLowerCase().includes(faqSearch.trim().toLowerCase())
+  );
+
+  const openTicketCount = tickets.filter(t => t.status === 'OPEN').length;
+
+  const SLA_MAP = {
+    Urgent: { eta: '~5 mins', badge: 'bg-rose-50 text-rose-600 border-rose-200' },
+    High: { eta: '~10 mins', badge: 'bg-amber-50 text-amber-700 border-amber-200' },
+    Normal: { eta: '~20 mins', badge: 'bg-blue-50 text-[#0b5cff] border-blue-200' },
+  };
+  const currentSla = SLA_MAP[ticketForm.priority] || SLA_MAP.Normal;
+
   return (
-    <div className="max-w-3xl mx-auto pt-8 pb-32 px-4 md:px-8 animate-fade-in-up relative z-10">
-      <div className="flex items-center gap-4 mb-8">
-        <button onClick={() => setView('home')} className="w-10 h-10 bg-white rounded-full flex items-center justify-center shadow-sm border border-gray-200 font-bold text-xl hover:bg-gray-50 transition cursor-pointer">←</button>
-        <h1 className="text-3xl md:text-4xl font-black text-gray-900 tracking-tight">Zippy Support</h1>
+    <div className="min-h-screen bg-[#f6f7fb] pb-24 relative z-10 selection:bg-blue-200 selection:text-blue-900">
+      {toast && (
+        <div
+          className={`fixed top-5 left-1/2 -translate-x-1/2 z-[120] px-5 py-3 rounded-2xl shadow-[0_20px_50px_rgba(0,0,0,0.16)] text-xs sm:text-sm font-black flex items-center gap-2.5 border bg-white whitespace-nowrap ${
+            toast.type === 'success' ? 'border-emerald-200 text-emerald-700' : 'border-rose-200 text-rose-700'
+          }`}
+        >
+          <span className={`w-2 h-2 rounded-full ${toast.type === 'success' ? 'bg-emerald-500' : 'bg-rose-500'}`}></span>
+          {toast.message}
+        </div>
+      )}
+
+      <div className="fixed inset-0 overflow-hidden pointer-events-none -z-10">
+        <div className="absolute -top-40 -right-40 w-[26rem] h-[26rem] bg-blue-200/40 rounded-full blur-[120px]"></div>
+        <div className="absolute bottom-0 -left-40 w-[26rem] h-[26rem] bg-indigo-200/35 rounded-full blur-[120px]"></div>
       </div>
 
-      <div className="bg-white rounded-3xl shadow-sm border border-gray-200 p-6 md:p-10 mb-6 text-center">
-         <div className="w-24 h-24 bg-blue-50 rounded-full mx-auto flex items-center justify-center mb-6 border border-blue-100">
-            <span className="text-5xl">🎧</span>
-         </div>
-         <h2 className="text-2xl font-black text-gray-900 mb-2">Need Help?</h2>
-         <p className="text-gray-500 font-bold mb-8 text-sm md:text-base">We are here to resolve your issues within 10 minutes.</p>
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 sm:pt-8 animate-fade-in-up">
+        <div className="flex items-center justify-between gap-3 mb-5 sm:mb-6">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              onClick={() => setView('home')}
+              className="w-10 h-10 sm:w-11 sm:h-11 bg-white rounded-xl sm:rounded-2xl flex items-center justify-center shadow-2xs border border-gray-200 font-black text-lg text-gray-800 hover:border-[#0b5cff] hover:text-[#0b5cff] transition cursor-pointer shrink-0"
+            >
+              ←
+            </button>
+            <div className="min-w-0">
+              <h1 className="text-lg sm:text-2xl font-black text-gray-900 tracking-tight leading-none truncate">
+                Zippy Support
+              </h1>
+              <p className="text-[11px] sm:text-xs font-bold text-gray-400 mt-1 truncate">
+                24/7 Priority Resolution Center
+              </p>
+            </div>
+          </div>
 
-         <div className="flex flex-col gap-4">
-            <a href="mailto:satyamsingh843484@gmail.com" className="bg-blue-50 p-4 rounded-2xl flex items-center justify-center gap-3 hover:bg-blue-100 transition border border-blue-100">
-               <span className="text-xl">📧</span>
-               <span className="font-black text-blue-700 text-sm md:text-base">satyamsingh843484@gmail.com</span>
-            </a>
-            <a href="tel:+918434849565" className="bg-green-50 p-4 rounded-2xl flex items-center justify-center gap-3 hover:bg-green-100 transition border border-green-100">
-               <span className="text-xl">📞</span>
-               <span className="font-black text-green-700 text-sm md:text-base">+91 8434849565</span>
-            </a>
-         </div>
+          <div className="flex items-center gap-1.5 bg-emerald-50 border border-emerald-200 text-emerald-700 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-full text-[10px] sm:text-[11px] font-black shrink-0">
+            <span className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+            Avg. Reply ~10m
+          </div>
+        </div>
+
+        <div className="relative overflow-hidden rounded-[1.75rem] sm:rounded-[2rem] bg-gradient-to-br from-[#0b5cff] via-blue-700 to-[#111827] p-5 sm:p-8 text-white shadow-[0_20px_50px_rgba(11,92,255,0.22)] mb-5 sm:mb-6">
+          <div className="absolute -top-20 -right-20 w-56 h-56 bg-white/10 rounded-full blur-3xl pointer-events-none"></div>
+          <div className="absolute -bottom-20 -left-16 w-48 h-48 bg-emerald-400/15 rounded-full blur-3xl pointer-events-none"></div>
+
+          <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+            <div className="max-w-xl">
+              <span className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-[0.2em] bg-white/15 px-3 py-1 rounded-full text-blue-100 mb-3">
+                🎧 Concierge Helpdesk
+              </span>
+              <h2 className="text-2xl sm:text-3xl font-black tracking-tight leading-tight">
+                How can we help you today?
+              </h2>
+              <p className="text-xs sm:text-sm font-semibold text-blue-100/80 mt-2 leading-relaxed">
+                Raise a tracked support ticket, browse instant answers, or connect directly with our team via Call, WhatsApp, or Email.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-2 lg:flex gap-2.5 w-full lg:w-auto shrink-0">
+              <a
+                href={`tel:${SUPPORT_PHONE}`}
+                className="bg-white text-gray-900 hover:bg-blue-50 px-4 sm:px-5 py-3 rounded-xl font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md transition"
+              >
+                📞 Call Now
+              </a>
+              <a
+                href={buildWhatsAppLink(null)}
+                target="_blank"
+                rel="noreferrer"
+                className="bg-emerald-500 hover:bg-emerald-600 text-white px-4 sm:px-5 py-3 rounded-xl font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md transition"
+              >
+                💬 WhatsApp
+              </a>
+            </div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6">
+          {QUICK_ISSUES.map((item, idx) => (
+            <button
+              key={idx}
+              onClick={() => handleQuickIssue(item.cat, item.msg)}
+              className={`bg-white rounded-2xl border p-3.5 sm:p-4 text-left hover:border-[#0b5cff] hover:shadow-md transition-all cursor-pointer group flex flex-col justify-between ${
+                ticketForm.category === item.cat && activeTab === 'ticket'
+                  ? 'border-[#0b5cff] ring-2 ring-blue-100'
+                  : 'border-gray-200/80'
+              }`}
+            >
+              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-blue-50 flex items-center justify-center text-lg sm:text-xl mb-2.5 sm:mb-3 group-hover:scale-105 transition-transform">
+                {item.icon}
+              </div>
+              <div>
+                <p className="font-black text-xs sm:text-sm text-gray-900 leading-snug">{item.title}</p>
+                <p className="text-[10px] sm:text-[11px] font-bold text-gray-400 mt-0.5">Quick ticket →</p>
+              </div>
+            </button>
+          ))}
+        </div>
+
+        <div id="zippy-support-workspace" className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+          <div className="lg:col-span-8 bg-white rounded-[1.75rem] sm:rounded-[2rem] border border-gray-200/80 shadow-[0_12px_40px_-15px_rgba(0,0,0,0.06)] overflow-hidden flex flex-col">
+            <div className="p-2 sm:p-3 bg-[#fafafc] border-b border-gray-100 grid grid-cols-3 gap-1.5 sm:gap-2">
+              {[
+                { id: 'ticket', label: 'Raise Ticket', short: 'New Ticket', count: null },
+                { id: 'history', label: 'My Tickets', short: 'Tickets', count: openTicketCount },
+                { id: 'faq', label: 'Quick FAQs', short: 'FAQs', count: null },
+              ].map(tab => (
+                <button
+                  key={tab.id}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`px-2 py-2.5 sm:px-4 sm:py-3 rounded-xl text-[11px] sm:text-xs font-black transition-all cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap ${
+                    activeTab === tab.id
+                      ? 'bg-gray-900 text-white shadow-sm'
+                      : 'text-gray-600 hover:bg-gray-200/60'
+                  }`}
+                >
+                  <span className="sm:hidden">{tab.short}</span>
+                  <span className="hidden sm:inline">{tab.label}</span>
+                  {tab.count !== null && tab.count > 0 && (
+                    <span
+                      className={`text-[10px] px-1.5 py-0.5 rounded-full font-black ${
+                        activeTab === tab.id ? 'bg-white/20 text-white' : 'bg-blue-100 text-[#0b5cff]'
+                      }`}
+                    >
+                      {tab.count}
+                    </span>
+                  )}
+                </button>
+              ))}
+            </div>
+
+            {activeTab === 'ticket' && (
+              <div className="flex-1 flex flex-col">
+                <div className="px-5 sm:px-6 pt-5 pb-4 border-b border-gray-100 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="font-black text-base sm:text-lg text-gray-900">Create Support Ticket</h3>
+                    <p className="text-xs font-bold text-gray-400 mt-0.5">
+                      Get a tracked ticket ID with instant WhatsApp & Email escalation.
+                    </p>
+                  </div>
+                  <span className={`text-[10px] font-black px-3 py-1 rounded-full border ${currentSla.badge}`}>
+                    Est. Reply: {currentSla.eta}
+                  </span>
+                </div>
+
+                <form onSubmit={handleTicketSubmit} className="p-5 sm:p-6 space-y-4 flex-1 flex flex-col justify-between">
+                  <div className="space-y-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-[11px] font-black text-gray-400 mb-1.5 uppercase tracking-wider">
+                          Your Name
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={ticketForm.name}
+                          onChange={(e) => setTicketForm({ ...ticketForm, name: e.target.value })}
+                          placeholder="e.g. Rahul Kumar"
+                          className="w-full h-11 bg-[#f6f7fb] border border-gray-200 px-4 rounded-xl font-bold text-xs sm:text-sm text-gray-800 focus:border-[#0b5cff] focus:bg-white focus:ring-2 focus:ring-blue-100 focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-black text-gray-400 mb-1.5 uppercase tracking-wider">
+                          Phone or Email
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={ticketForm.contact}
+                          onChange={(e) => setTicketForm({ ...ticketForm, contact: e.target.value })}
+                          placeholder="+91 9876543210"
+                          className="w-full h-11 bg-[#f6f7fb] border border-gray-200 px-4 rounded-xl font-bold text-xs sm:text-sm text-gray-800 focus:border-[#0b5cff] focus:bg-white focus:ring-2 focus:ring-blue-100 focus:outline-none"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                      <div>
+                        <label className="block text-[11px] font-black text-gray-400 mb-1.5 uppercase tracking-wider">
+                          Category
+                        </label>
+                        <select
+                          value={ticketForm.category}
+                          onChange={(e) => setTicketForm({ ...ticketForm, category: e.target.value })}
+                          className="w-full h-11 bg-[#f6f7fb] border border-gray-200 px-3 rounded-xl font-bold text-xs sm:text-sm text-gray-800 focus:border-[#0b5cff] focus:bg-white focus:outline-none cursor-pointer"
+                        >
+                          <option value="Order & Delivery">Order & Delivery</option>
+                          <option value="Missing / Damaged Item">Missing / Damaged Item</option>
+                          <option value="Payment & Refund">Payment & Refund</option>
+                          <option value="Seller Account">Seller Account</option>
+                          <option value="App Bug / Other">App Bug / Other</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-black text-gray-400 mb-1.5 uppercase tracking-wider">
+                          Priority
+                        </label>
+                        <select
+                          value={ticketForm.priority}
+                          onChange={(e) => setTicketForm({ ...ticketForm, priority: e.target.value })}
+                          className="w-full h-11 bg-[#f6f7fb] border border-gray-200 px-3 rounded-xl font-bold text-xs sm:text-sm text-gray-800 focus:border-[#0b5cff] focus:bg-white focus:outline-none cursor-pointer"
+                        >
+                          <option value="Normal">Normal</option>
+                          <option value="High">High</option>
+                          <option value="Urgent">Urgent</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-black text-gray-400 mb-1.5 uppercase tracking-wider">
+                          Order ID (Optional)
+                        </label>
+                        <input
+                          type="text"
+                          value={ticketForm.orderId}
+                          onChange={(e) => setTicketForm({ ...ticketForm, orderId: e.target.value })}
+                          placeholder="#A1B2C3"
+                          className="w-full h-11 bg-[#f6f7fb] border border-gray-200 px-4 rounded-xl font-bold text-xs sm:text-sm text-gray-800 focus:border-[#0b5cff] focus:bg-white focus:ring-2 focus:ring-blue-100 focus:outline-none"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-black text-gray-400 mb-1.5 uppercase tracking-wider">
+                        Describe Your Issue
+                      </label>
+                      <textarea
+                        rows={5}
+                        required
+                        value={ticketForm.message}
+                        onChange={(e) => setTicketForm({ ...ticketForm, message: e.target.value })}
+                        placeholder="Tell us what happened so we can resolve it quickly..."
+                        className="w-full bg-[#f6f7fb] border border-gray-200 p-4 rounded-xl font-bold text-xs sm:text-sm text-gray-800 focus:border-[#0b5cff] focus:bg-white focus:ring-2 focus:ring-blue-100 focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <button
+                    type="submit"
+                    className="w-full h-12 bg-[#0b5cff] hover:bg-blue-700 text-white rounded-xl font-black text-sm shadow-lg shadow-blue-500/25 transition-all cursor-pointer mt-4"
+                  >
+                    Submit Support Ticket →
+                  </button>
+                </form>
+              </div>
+            )}
+
+            {activeTab === 'history' && (
+              <div className="flex-1 flex flex-col">
+                <div className="px-5 sm:px-6 pt-5 pb-4 border-b border-gray-100 flex items-center justify-between">
+                  <div>
+                    <h3 className="font-black text-base sm:text-lg text-gray-900">Your Support Tickets</h3>
+                    <p className="text-xs font-bold text-gray-400 mt-0.5">
+                      {tickets.length} total · {openTicketCount} open
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => setActiveTab('ticket')}
+                    className="text-xs font-black text-[#0b5cff] hover:underline cursor-pointer"
+                  >
+                    + New Ticket
+                  </button>
+                </div>
+
+                <div className="p-4 sm:p-6 bg-[#fafafc] space-y-3.5 flex-1">
+                  {tickets.length === 0 ? (
+                    <div className="text-center py-14 bg-white rounded-2xl border border-gray-100 px-4">
+                      <div className="w-14 h-14 bg-blue-50 rounded-2xl flex items-center justify-center text-2xl mx-auto mb-3">🎫</div>
+                      <h4 className="font-black text-base text-gray-900">No tickets raised yet</h4>
+                      <p className="text-xs font-bold text-gray-400 mt-1 mb-5">
+                        Create a ticket anytime you need help with an order or account.
+                      </p>
+                      <button
+                        onClick={() => setActiveTab('ticket')}
+                        className="bg-[#0b5cff] text-white text-xs font-black px-5 py-2.5 rounded-xl cursor-pointer shadow-sm"
+                      >
+                        Raise First Ticket
+                      </button>
+                    </div>
+                  ) : (
+                    tickets.map(t => (
+                      <div key={t.id} className="bg-white rounded-2xl border border-gray-200/80 p-4 sm:p-5 shadow-2xs">
+                        <div className="flex items-center justify-between gap-2 mb-2.5">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="font-black text-[11px] text-[#0b5cff] bg-blue-50 px-2.5 py-1 rounded-lg shrink-0">
+                              #{t.id}
+                            </span>
+                            <span className="text-xs font-black text-gray-800 truncate">{t.category}</span>
+                          </div>
+                          <span
+                            className={`text-[10px] font-black px-2.5 py-1 rounded-full uppercase shrink-0 ${
+                              t.status === 'OPEN'
+                                ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                                : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                            }`}
+                          >
+                            {t.status}
+                          </span>
+                        </div>
+
+                        <p className="text-xs sm:text-sm font-bold text-gray-600 leading-relaxed mb-3">
+                          {t.message}
+                        </p>
+
+                        <p className="text-[11px] font-bold text-gray-400 mb-3">
+                          {t.createdAt} {t.orderId ? `· Order ${t.orderId}` : ''} · {t.priority}
+                        </p>
+
+                        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 pt-3 border-t border-gray-100">
+                          <a
+                            href={buildWhatsAppLink(t)}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-center text-[11px] text-emerald-700 bg-emerald-50 hover:bg-emerald-100 px-3 py-2 rounded-xl font-black transition"
+                          >
+                            WhatsApp
+                          </a>
+                          <a
+                            href={buildEmailLink(t)}
+                            className="text-center text-[11px] text-[#0b5cff] bg-blue-50 hover:bg-blue-100 px-3 py-2 rounded-xl font-black transition"
+                          >
+                            Email
+                          </a>
+                          <button
+                            onClick={() => toggleTicketStatus(t.id)}
+                            className="text-center text-[11px] text-gray-700 bg-gray-100 hover:bg-gray-200 px-3 py-2 rounded-xl font-black cursor-pointer transition"
+                          >
+                            {t.status === 'OPEN' ? 'Mark Resolved' : 'Reopen'}
+                          </button>
+                          <button
+                            onClick={() => deleteTicket(t.id)}
+                            className="text-center text-[11px] text-rose-600 bg-rose-50 hover:bg-rose-100 px-3 py-2 rounded-xl font-black cursor-pointer transition"
+                          >
+                            Delete
+                          </button>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            )}
+
+            {activeTab === 'faq' && (
+              <div className="flex-1 flex flex-col">
+                <div className="p-4 sm:p-5 border-b border-gray-100">
+                  <input
+                    type="text"
+                    value={faqSearch}
+                    onChange={(e) => setFaqSearch(e.target.value)}
+                    placeholder="Search FAQs (delivery, refund, seller...)"
+                    className="w-full bg-[#f6f7fb] border border-gray-200 rounded-xl px-4 py-2.5 text-xs sm:text-sm font-bold text-gray-800 placeholder-gray-400 focus:outline-none focus:bg-white focus:border-[#0b5cff] focus:ring-2 focus:ring-blue-100"
+                  />
+                </div>
+
+                <div className="divide-y divide-gray-100 flex-1">
+                  {filteredFaqs.map((faq, idx) => {
+                    const isOpen = openFaq === idx;
+                    return (
+                      <div key={idx} className="p-4 sm:p-5">
+                        <button
+                          onClick={() => setOpenFaq(isOpen ? -1 : idx)}
+                          className="w-full flex items-center justify-between gap-4 text-left cursor-pointer"
+                        >
+                          <span className="font-black text-xs sm:text-sm text-gray-900">{faq.q}</span>
+                          <span className="w-7 h-7 rounded-lg bg-gray-100 flex items-center justify-center font-black text-gray-600 shrink-0">
+                            {isOpen ? '−' : '+'}
+                          </span>
+                        </button>
+                        {isOpen && (
+                          <p className="text-xs sm:text-sm font-bold text-gray-500 mt-3 leading-relaxed">
+                            {faq.a}
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })}
+                  {filteredFaqs.length === 0 && (
+                    <div className="p-10 text-center text-xs font-bold text-gray-400">
+                      No matching questions found. Try raising a support ticket instead.
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="lg:col-span-4 flex flex-col justify-between gap-4">
+            <div className="bg-white rounded-[1.75rem] border border-gray-200/80 p-5 sm:p-6 shadow-2xs">
+              <p className="text-[11px] font-black text-gray-400 uppercase tracking-widest mb-4">
+                Direct Channels
+              </p>
+
+              <div className="space-y-3">
+                <div className="bg-[#f6f7fb] rounded-2xl p-4 border border-gray-200/70">
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-[10px] font-black text-gray-400 uppercase">Email Support</span>
+                    <button
+                      onClick={() => handleCopy(SUPPORT_EMAIL, 'email')}
+                      className="text-[10px] font-black text-[#0b5cff] cursor-pointer"
+                    >
+                      {copiedField === 'email' ? '✓ Copied' : 'Copy'}
+                    </button>
+                  </div>
+                  <a
+                    href={`mailto:${SUPPORT_EMAIL}`}
+                    className="font-black text-xs sm:text-sm text-gray-900 hover:text-[#0b5cff] break-all"
+                  >
+                    {SUPPORT_EMAIL}
+                  </a>
+                </div>
+
+                <div className="bg-[#f6f7fb] rounded-2xl p-4 border border-gray-200/70">
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-[10px] font-black text-gray-400 uppercase">Helpline Number</span>
+                    <button
+                      onClick={() => handleCopy('+91 8434849565', 'phone')}
+                      className="text-[10px] font-black text-emerald-600 cursor-pointer"
+                    >
+                      {copiedField === 'phone' ? '✓ Copied' : 'Copy'}
+                    </button>
+                  </div>
+                  <a
+                    href={`tel:${SUPPORT_PHONE}`}
+                    className="font-black text-sm text-gray-900 hover:text-emerald-600"
+                  >
+                    +91 8434849565
+                  </a>
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-white rounded-[1.75rem] border border-gray-200/80 p-5 sm:p-6 shadow-2xs">
+              <div className="flex items-center justify-between mb-3.5">
+                <p className="text-[11px] font-black text-gray-400 uppercase tracking-widest">
+                  Live System Status
+                </p>
+                <span className="text-[10px] font-black text-emerald-600 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                  All Active
+                </span>
+              </div>
+              <div className="space-y-2.5 text-xs font-bold text-gray-700">
+                {[
+                  { label: 'Hyper-Local Delivery Fleet', status: 'Operational' },
+                  { label: 'UPI & Card Payments', status: 'Operational' },
+                  { label: 'Live Order Tracking', status: 'Operational' },
+                  { label: 'Zippy Support Desk', status: 'Online 24/7' },
+                ].map((sys, idx) => (
+                  <div key={idx} className="flex items-center justify-between py-1 border-b border-gray-100 last:border-0">
+                    <span className="text-gray-600">{sys.label}</span>
+                    <span className="flex items-center gap-1.5 text-[11px] font-black text-emerald-600">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                      {sys.status}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="bg-white rounded-[1.75rem] border border-gray-200/80 p-5 sm:p-6 shadow-2xs">
+              <p className="text-[11px] font-black text-gray-400 uppercase tracking-widest mb-3.5">
+                Service Promise
+              </p>
+              <ul className="space-y-2.5 text-xs font-bold text-gray-600">
+                <li className="flex items-center gap-2.5">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
+                  10-minute priority issue response
+                </li>
+                <li className="flex items-center gap-2.5">
+                  <span className="w-2 h-2 rounded-full bg-[#0b5cff] shrink-0"></span>
+                  Instant replacement for damaged items
+                </li>
+                <li className="flex items-center gap-2.5">
+                  <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0"></span>
+                  Direct escalation to Zippy Ops Team
+                </li>
+              </ul>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   );
