@@ -599,25 +599,69 @@ export default function App() {
 ========================================= */
 function CategoriesView({ setView, setActiveCategory, addToCart, cart = [], removeFromCart, onSelectProduct }) {
   const CATEGORIES_DATA = [
-    { name: 'Fresh', img: 'https://images.unsplash.com/photo-1610832958506-aa56368176cf?auto=format&fit=crop&w=600&q=80', items: '120+ Items', trending: true, isNew: false, offer: 'Up to 20% Off', tint: 'bg-emerald-50 text-emerald-600' },
-    { name: 'Grocery', img: 'https://images.unsplash.com/photo-1628088062854-d1870b4553da?auto=format&fit=crop&w=600&q=80', items: '450+ Items', trending: false, isNew: false, offer: 'Free Delivery', tint: 'bg-amber-50 text-amber-600' },
-    { name: 'Electronics', img: 'https://images.unsplash.com/photo-1498049794561-7780e7231661?auto=format&fit=crop&w=600&q=80', items: '85+ Items', trending: true, isNew: true, offer: 'New Arrivals', tint: 'bg-blue-50 text-[#0b5cff]' },
-    { name: 'Fashion', img: 'https://images.unsplash.com/photo-1445205170230-053b83016050?auto=format&fit=crop&w=600&q=80', items: '320+ Items', trending: false, isNew: true, offer: 'Flat 50% Off', tint: 'bg-pink-50 text-pink-600' },
-    { name: 'Beauty', img: 'https://images.unsplash.com/photo-1522335789203-aabd1fc54bc9?auto=format&fit=crop&w=600&q=80', items: '150+ Items', trending: true, isNew: false, offer: 'Buy 1 Get 1', tint: 'bg-rose-50 text-rose-600' },
-    { name: 'Home', img: 'https://images.unsplash.com/photo-1583947215259-38e31be8751f?auto=format&fit=crop&w=600&q=80', items: '90+ Items', trending: false, isNew: false, offer: null, tint: 'bg-teal-50 text-teal-600' },
-    { name: 'Kids', img: 'https://images.unsplash.com/photo-1515488042361-ee00e0ddd4e4?auto=format&fit=crop&w=600&q=80', items: '210+ Items', trending: false, isNew: true, offer: 'Extra 10% Off', tint: 'bg-purple-50 text-purple-600' },
-    { name: '50% Off Zone', img: 'https://images.unsplash.com/photo-1607082348824-0a96f2a4b9da?auto=format&fit=crop&w=600&q=80', items: 'Clearance', trending: true, isNew: false, offer: 'Mega Sale', tint: 'bg-red-50 text-red-600' },
-    { name: 'School Time', img: 'https://images.unsplash.com/photo-1503676260728-1c00da094a0b?auto=format&fit=crop&w=600&q=80', items: '60+ Items', trending: false, isNew: false, offer: null, tint: 'bg-indigo-50 text-indigo-600' },
-    { name: "Father's Day", img: 'https://images.unsplash.com/photo-1555529733-0e670560f7e1?auto=format&fit=crop&w=600&q=80', items: 'Gifts', trending: true, isNew: true, offer: 'Special Combo', tint: 'bg-gray-100 text-gray-700' },
+    { name: 'Fresh', img: 'https://images.unsplash.com/photo-1610832958506-aa56368176cf?auto=format&fit=crop&w=600&q=80', items: '120+ Items', eta: '8 mins', trending: true, isNew: false, offer: 'Up to 20% Off', grad: 'from-emerald-500 to-teal-600', soft: 'bg-emerald-50 text-emerald-700 border-emerald-200/80', hoverBorder: 'hover:border-emerald-400', glow: 'hover:shadow-emerald-500/15' },
+    { name: 'Grocery', img: 'https://images.unsplash.com/photo-1628088062854-d1870b4553da?auto=format&fit=crop&w=600&q=80', items: '450+ Items', eta: '10 mins', trending: false, isNew: false, offer: 'Free Delivery', grad: 'from-amber-500 to-orange-500', soft: 'bg-amber-50 text-amber-700 border-amber-200/80', hoverBorder: 'hover:border-amber-400', glow: 'hover:shadow-amber-500/15' },
+    { name: 'Electronics', img: 'https://images.unsplash.com/photo-1498049794561-7780e7231661?auto=format&fit=crop&w=600&q=80', items: '85+ Items', eta: '12 mins', trending: true, isNew: true, offer: 'New Arrivals', grad: 'from-[#0b5cff] to-indigo-600', soft: 'bg-blue-50 text-[#0b5cff] border-blue-200/80', hoverBorder: 'hover:border-[#0b5cff]', glow: 'hover:shadow-blue-500/15' },
+    { name: 'Fashion', img: 'https://images.unsplash.com/photo-1445205170230-053b83016050?auto=format&fit=crop&w=600&q=80', items: '320+ Items', eta: '15 mins', trending: false, isNew: true, offer: 'Flat 50% Off', grad: 'from-pink-500 to-rose-500', soft: 'bg-pink-50 text-pink-700 border-pink-200/80', hoverBorder: 'hover:border-pink-400', glow: 'hover:shadow-pink-500/15' },
+    { name: 'Beauty', img: 'https://images.unsplash.com/photo-1522335789203-aabd1fc54bc9?auto=format&fit=crop&w=600&q=80', items: '150+ Items', eta: '10 mins', trending: true, isNew: false, offer: 'Buy 1 Get 1', grad: 'from-rose-500 to-fuchsia-600', soft: 'bg-rose-50 text-rose-700 border-rose-200/80', hoverBorder: 'hover:border-rose-400', glow: 'hover:shadow-rose-500/15' },
+    { name: 'Home', img: 'https://images.unsplash.com/photo-1583947215259-38e31be8751f?auto=format&fit=crop&w=600&q=80', items: '90+ Items', eta: '12 mins', trending: false, isNew: false, offer: null, grad: 'from-teal-500 to-cyan-600', soft: 'bg-teal-50 text-teal-700 border-teal-200/80', hoverBorder: 'hover:border-teal-400', glow: 'hover:shadow-teal-500/15' },
+    { name: 'Kids', img: 'https://images.unsplash.com/photo-1515488042361-ee00e0ddd4e4?auto=format&fit=crop&w=600&q=80', items: '210+ Items', eta: '12 mins', trending: false, isNew: true, offer: 'Extra 10% Off', grad: 'from-violet-500 to-purple-600', soft: 'bg-violet-50 text-violet-700 border-violet-200/80', hoverBorder: 'hover:border-violet-400', glow: 'hover:shadow-violet-500/15' },
+    { name: '50% Off Zone', img: 'https://images.unsplash.com/photo-1607082348824-0a96f2a4b9da?auto=format&fit=crop&w=600&q=80', items: 'Clearance', eta: '10 mins', trending: true, isNew: false, offer: 'Mega Sale', grad: 'from-red-500 to-orange-600', soft: 'bg-red-50 text-red-700 border-red-200/80', hoverBorder: 'hover:border-red-400', glow: 'hover:shadow-red-500/15' },
+    { name: 'School Time', img: 'https://images.unsplash.com/photo-1503676260728-1c00da094a0b?auto=format&fit=crop&w=600&q=80', items: '60+ Items', eta: '10 mins', trending: false, isNew: false, offer: null, grad: 'from-indigo-500 to-blue-600', soft: 'bg-indigo-50 text-indigo-700 border-indigo-200/80', hoverBorder: 'hover:border-indigo-400', glow: 'hover:shadow-indigo-500/15' },
+    { name: "Father's Day", img: 'https://images.unsplash.com/photo-1555529733-0e670560f7e1?auto=format&fit=crop&w=600&q=80', items: 'Gifts', eta: '15 mins', trending: true, isNew: true, offer: 'Special Combo', grad: 'from-slate-700 to-slate-900', soft: 'bg-slate-100 text-slate-700 border-slate-200/80', hoverBorder: 'hover:border-slate-500', glow: 'hover:shadow-slate-500/15' },
+  ];
+
+  const QUICK_COLLECTIONS = [
+    { label: 'Under 10 Mins', target: 'Fresh', sub: 'Fastest dispatch' },
+    { label: 'Daily Staples', target: 'Grocery', sub: 'Kitchen essentials' },
+    { label: 'Tech & Gadgets', target: 'Electronics', sub: 'Instant delivery' },
+    { label: 'Clearance Picks', target: '50% Off Zone', sub: 'Up to half off' },
   ];
 
   const [searchQuery, setSearchQuery] = useState('');
   const [activeFilter, setActiveFilter] = useState('All');
+  const [layoutMode, setLayoutMode] = useState('grid');
   const [selectedCategory, setSelectedCategory] = useState(null);
   const [allProducts, setAllProducts] = useState([]);
   const [loadingProducts, setLoadingProducts] = useState(false);
   const [productSearch, setProductSearch] = useState('');
   const [sortBy, setSortBy] = useState('featured');
+  const [priceFilter, setPriceFilter] = useState('ALL');
+  const [flashSeconds, setFlashSeconds] = useState(6145);
+
+  const [pinnedCategories, setPinnedCategories] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('zippy_pinned_categories') || '[]');
+      return Array.isArray(saved) ? saved : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const [wishlistIds, setWishlistIds] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('zippy_wishlist') || '[]');
+      return Array.isArray(saved) ? saved : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const [recentCategories, setRecentCategories] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('zippy_recent_categories') || '[]');
+      return Array.isArray(saved) ? saved : [];
+    } catch {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setFlashSeconds(prev => (prev > 0 ? prev - 1 : 7200));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     if (!selectedCategory) return;
@@ -642,86 +686,123 @@ function CategoriesView({ setView, setActiveCategory, addToCart, cart = [], remo
     };
   }, [selectedCategory]);
 
+  const formatTimer = (secs) => {
+    const h = String(Math.floor(secs / 3600)).padStart(2, '0');
+    const m = String(Math.floor((secs % 3600) / 60)).padStart(2, '0');
+    const s = String(secs % 60).padStart(2, '0');
+    return `${h}:${m}:${s}`;
+  };
+
   const resolveImg = (path) =>
     path?.startsWith('http') ? path : `${API_URL.replace('/api', '')}/uploads/${path}`;
+
+  const togglePinCategory = (e, catName) => {
+    e.stopPropagation();
+    const updated = pinnedCategories.includes(catName)
+      ? pinnedCategories.filter(n => n !== catName)
+      : [catName, ...pinnedCategories];
+    setPinnedCategories(updated);
+    try {
+      localStorage.setItem('zippy_pinned_categories', JSON.stringify(updated));
+    } catch {}
+  };
+
+  const toggleWishlist = (e, itemId) => {
+    e.stopPropagation();
+    const updated = wishlistIds.includes(itemId)
+      ? wishlistIds.filter(id => id !== itemId)
+      : [...wishlistIds, itemId];
+    setWishlistIds(updated);
+    try {
+      localStorage.setItem('zippy_wishlist', JSON.stringify(updated));
+    } catch {}
+  };
 
   const getCategoryIcon = (name, sizeClass = 'w-4 h-4') => {
     const key = name.toLowerCase();
     if (key.includes('fresh')) {
       return (
-        <svg className={sizeClass} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+        <svg className={sizeClass} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
           <path strokeLinecap="round" strokeLinejoin="round" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" />
         </svg>
       );
     }
     if (key.includes('grocery')) {
       return (
-        <svg className={sizeClass} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+        <svg className={sizeClass} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
           <path strokeLinecap="round" strokeLinejoin="round" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
         </svg>
       );
     }
     if (key.includes('electronics')) {
       return (
-        <svg className={sizeClass} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+        <svg className={sizeClass} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
           <path strokeLinecap="round" strokeLinejoin="round" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
         </svg>
       );
     }
     if (key.includes('fashion')) {
       return (
-        <svg className={sizeClass} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+        <svg className={sizeClass} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
           <path strokeLinecap="round" strokeLinejoin="round" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z" />
         </svg>
       );
     }
     if (key.includes('beauty')) {
       return (
-        <svg className={sizeClass} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+        <svg className={sizeClass} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
           <path strokeLinecap="round" strokeLinejoin="round" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
         </svg>
       );
     }
     if (key.includes('home')) {
       return (
-        <svg className={sizeClass} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+        <svg className={sizeClass} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
           <path strokeLinecap="round" strokeLinejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
         </svg>
       );
     }
     if (key.includes('kids')) {
       return (
-        <svg className={sizeClass} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+        <svg className={sizeClass} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
           <path strokeLinecap="round" strokeLinejoin="round" d="M14.828 14.828a4 4 0 01-5.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
         </svg>
       );
     }
     if (key.includes('50%') || key.includes('off')) {
       return (
-        <svg className={sizeClass} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+        <svg className={sizeClass} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
           <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
         </svg>
       );
     }
     if (key.includes('school')) {
       return (
-        <svg className={sizeClass} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+        <svg className={sizeClass} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
           <path strokeLinecap="round" strokeLinejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
         </svg>
       );
     }
     return (
-      <svg className={sizeClass} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+      <svg className={sizeClass} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
         <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v13m0-13V6a2 2 0 112 2h-2zm0 0V5.5A2.5 2.5 0 109.5 8H12zm-7 4h14M5 12a2 2 0 110-4h14a2 2 0 110 4M5 12v7a2 2 0 002 2h10a2 2 0 002-2v-7" />
       </svg>
     );
   };
 
   const filters = [
-    { id: 'All', label: 'All' },
+    { id: 'All', label: 'All Aisles' },
     { id: 'Trending', label: 'Trending' },
-    { id: 'Offers', label: 'Offers' },
-    { id: 'New', label: 'New Arrivals' },
+    { id: 'Offers', label: 'Top Offers' },
+    { id: 'New', label: 'New In' },
+    { id: 'Saved', label: `Saved (${pinnedCategories.length})` },
+  ];
+
+  const priceFilters = [
+    { id: 'ALL', label: 'All Prices' },
+    { id: 'UNDER100', label: 'Under ₹100' },
+    { id: '100TO500', label: '₹100 – ₹500' },
+    { id: 'ABOVE500', label: '₹500+' },
   ];
 
   const filteredCategories = CATEGORIES_DATA.filter(cat => {
@@ -730,6 +811,7 @@ function CategoriesView({ setView, setActiveCategory, addToCart, cart = [], remo
     if (activeFilter === 'Trending') return cat.trending;
     if (activeFilter === 'Offers') return cat.offer !== null;
     if (activeFilter === 'New') return cat.isNew;
+    if (activeFilter === 'Saved') return pinnedCategories.includes(cat.name);
     return true;
   });
 
@@ -739,7 +821,13 @@ function CategoriesView({ setView, setActiveCategory, addToCart, cart = [], remo
     setSelectedCategory(catObj);
     setProductSearch('');
     setSortBy('featured');
+    setPriceFilter('ALL');
     if (setActiveCategory) setActiveCategory(catObj.name);
+    try {
+      const updated = [catObj.name, ...recentCategories.filter(n => n !== catObj.name)].slice(0, 4);
+      setRecentCategories(updated);
+      localStorage.setItem('zippy_recent_categories', JSON.stringify(updated));
+    } catch {}
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -756,7 +844,13 @@ function CategoriesView({ setView, setActiveCategory, addToCart, cart = [], remo
         const matchesQuery = String(p.title || '')
           .toLowerCase()
           .includes(productSearch.trim().toLowerCase());
-        return matchesCat && matchesQuery;
+        const numPrice = Number(p.price || 0);
+        const matchesPrice =
+          priceFilter === 'ALL' ||
+          (priceFilter === 'UNDER100' && numPrice < 100) ||
+          (priceFilter === '100TO500' && numPrice >= 100 && numPrice <= 500) ||
+          (priceFilter === 'ABOVE500' && numPrice > 500);
+        return matchesCat && matchesQuery && matchesPrice;
       })
       .sort((a, b) => {
         if (sortBy === 'price-asc') return Number(a.price) - Number(b.price);
@@ -764,94 +858,182 @@ function CategoriesView({ setView, setActiveCategory, addToCart, cart = [], remo
         return 0;
       });
 
+    const hasActiveFilters = productSearch.trim() !== '' || priceFilter !== 'ALL' || sortBy !== 'featured';
+
     return (
-      <div className="min-h-screen bg-[#f5f7fb] pb-28 relative z-10 selection:bg-blue-100 selection:text-blue-900">
+      <div className="min-h-screen bg-[#f4f7fc] pb-24 relative z-10 selection:bg-blue-100 selection:text-blue-900">
+        <div className="fixed inset-0 overflow-hidden pointer-events-none -z-10">
+          <div className="absolute -top-32 -right-32 w-96 h-96 bg-blue-200/35 rounded-full blur-[110px]"></div>
+          <div className="absolute bottom-0 -left-32 w-96 h-96 bg-indigo-200/30 rounded-full blur-[110px]"></div>
+        </div>
+
         <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-5 md:pt-7 animate-fade-in-up">
           <div className="flex items-center justify-between gap-3 mb-5">
-            <button
-              onClick={() => setSelectedCategory(null)}
-              className="text-xs font-semibold text-gray-700 hover:text-[#0b5cff] flex items-center gap-1.5 cursor-pointer bg-white px-3.5 py-2 rounded-xl shadow-xs border border-gray-200/90 transition"
-            >
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
-              </svg>
-              All Categories
-            </button>
+            <div className="flex items-center gap-3.5 min-w-0">
+              <button
+                onClick={() => setSelectedCategory(null)}
+                className="w-11 h-11 sm:w-12 sm:h-12 bg-white rounded-full flex items-center justify-center shadow-[0_4px_16px_rgba(15,23,42,0.08)] border border-gray-100 text-[#0f172a] hover:text-[#0b5cff] active:scale-95 transition cursor-pointer shrink-0"
+              >
+                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
+                </svg>
+              </button>
+              <div className="min-w-0">
+                <h1 className="text-2xl sm:text-3xl font-black text-[#0f172a] tracking-tight leading-none truncate">
+                  {selectedCategory.name}
+                </h1>
+                <p className="text-xs sm:text-sm font-bold text-slate-400 mt-1 truncate">
+                  {categoryProducts.length} Live Products · {selectedCategory.eta} Delivery
+                </p>
+              </div>
+            </div>
 
             <button
               onClick={() => setView('home')}
-              className="text-xs font-semibold text-gray-500 hover:text-[#0b5cff] cursor-pointer transition"
+              className="bg-white rounded-full px-4 py-2.5 shadow-[0_4px_16px_rgba(15,23,42,0.06)] border border-gray-100 text-[#0f172a] hover:text-[#0b5cff] text-xs sm:text-sm font-bold flex items-center gap-2 transition cursor-pointer shrink-0"
             >
-              Back to Store
+              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
+              </svg>
+              Store
             </button>
           </div>
 
-          <div className="relative rounded-3xl overflow-hidden bg-[#111827] text-white p-6 sm:p-8 mb-6 shadow-md">
+          <div className="flex gap-2 overflow-x-auto hide-scroll pb-4 mb-2">
+            {CATEGORIES_DATA.map((cat) => {
+              const active = cat.name === selectedCategory.name;
+              return (
+                <button
+                  key={cat.name}
+                  onClick={() => handleOpenCategory(cat)}
+                  className={`whitespace-nowrap px-3.5 py-2 rounded-full text-xs font-bold flex items-center gap-1.5 border transition cursor-pointer shrink-0 ${
+                    active
+                      ? 'bg-[#0b5cff] text-white border-[#0b5cff] shadow-[0_6px_16px_rgba(11,92,255,0.25)]'
+                      : 'bg-white text-slate-600 border-gray-200/80 hover:border-[#0b5cff] hover:text-[#0b5cff]'
+                  }`}
+                >
+                  {getCategoryIcon(cat.name, 'w-3.5 h-3.5')}
+                  <span>{cat.name}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="relative rounded-3xl overflow-hidden bg-gradient-to-br from-[#0f172a] via-[#1e293b] to-[#0b5cff] text-white p-6 sm:p-8 mb-6 shadow-[0_18px_45px_-15px_rgba(11,92,255,0.28)]">
             <img
               src={selectedCategory.img}
               alt={selectedCategory.name}
-              className="absolute inset-0 w-full h-full object-cover opacity-35"
+              className="absolute inset-0 w-full h-full object-cover opacity-30"
             />
-            <div className="absolute inset-0 bg-gradient-to-r from-[#111827] via-[#111827]/85 to-transparent"></div>
+            <div className="absolute inset-0 bg-gradient-to-r from-[#0f172a]/95 via-[#0f172a]/75 to-transparent"></div>
 
             <div className="relative z-10 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
               <div>
-                <div className="inline-flex items-center gap-2 bg-white/15 backdrop-blur-sm px-3 py-1 rounded-lg text-[11px] font-bold text-blue-100 mb-3">
+                <div className={`inline-flex items-center gap-2 bg-gradient-to-r ${selectedCategory.grad} px-3 py-1 rounded-full text-[11px] font-bold text-white shadow-sm mb-3`}>
                   {getCategoryIcon(selectedCategory.name, 'w-3.5 h-3.5')}
                   <span>{selectedCategory.offer || 'Zippy Curated'}</span>
                 </div>
-                <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight">
-                  {selectedCategory.name}
-                </h1>
-                <p className="text-xs sm:text-sm text-gray-300 font-medium mt-1">
-                  {categoryProducts.length} live products available for 10-minute delivery
+                <h2 className="text-2xl sm:text-3xl font-black tracking-tight">
+                  Fresh Picks in {selectedCategory.name}
+                </h2>
+                <p className="text-xs sm:text-sm text-blue-100/80 font-medium mt-1">
+                  Dispatched from your nearest Zippy micro-hub in under 4 minutes
                 </p>
               </div>
 
-              <div className="flex items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 bg-emerald-500/20 border border-emerald-400/30 text-emerald-300 px-3 py-1.5 rounded-xl text-xs font-bold">
-                  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
-                  </svg>
-                  Express Hub Active
-                </span>
-              </div>
+              <span className="inline-flex items-center gap-1.5 bg-emerald-500/20 border border-emerald-400/30 text-emerald-300 px-3.5 py-1.5 rounded-full text-xs font-bold self-start sm:self-auto">
+                <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+                </svg>
+                Express Hub Active
+              </span>
             </div>
           </div>
 
-          <div className="bg-white rounded-2xl border border-gray-200/80 p-3 sm:p-4 mb-6 flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between shadow-xs">
-            <div className="relative flex-1">
-              <svg className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-              </svg>
-              <input
-                type="text"
-                value={productSearch}
-                onChange={(e) => setProductSearch(e.target.value)}
-                placeholder={`Search in ${selectedCategory.name}...`}
-                className="w-full h-10 bg-gray-50 border border-gray-200 pl-10 pr-4 rounded-xl text-xs sm:text-sm font-semibold text-gray-800 focus:outline-none focus:bg-white focus:border-[#0b5cff]"
-              />
+          <div className="bg-white/95 backdrop-blur-md rounded-2xl border border-gray-200/80 p-3.5 mb-6 space-y-3 shadow-xs">
+            <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
+              <div className="relative flex-1">
+                <svg className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                </svg>
+                <input
+                  type="text"
+                  value={productSearch}
+                  onChange={(e) => setProductSearch(e.target.value)}
+                  placeholder={`Search in ${selectedCategory.name}...`}
+                  className="w-full h-10 bg-[#f4f7fc] border border-gray-200 pl-10 pr-4 rounded-xl text-xs sm:text-sm font-semibold text-gray-800 focus:outline-none focus:bg-white focus:border-[#0b5cff]"
+                />
+              </div>
+
+              <div className="flex items-center gap-2">
+                <select
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value)}
+                  className="h-10 bg-[#f4f7fc] border border-gray-200 px-3 rounded-xl text-xs font-bold text-gray-800 focus:outline-none focus:border-[#0b5cff] cursor-pointer"
+                >
+                  <option value="featured">Sort: Featured</option>
+                  <option value="price-asc">Price: Low to High</option>
+                  <option value="price-desc">Price: High to Low</option>
+                </select>
+
+                <div className="flex items-center bg-[#f4f7fc] p-1 rounded-xl border border-gray-200">
+                  <button
+                    onClick={() => setLayoutMode('grid')}
+                    className={`p-1.5 rounded-lg transition cursor-pointer ${layoutMode === 'grid' ? 'bg-white text-[#0b5cff] shadow-2xs' : 'text-slate-400'}`}
+                  >
+                    <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />
+                    </svg>
+                  </button>
+                  <button
+                    onClick={() => setLayoutMode('list')}
+                    className={`p-1.5 rounded-lg transition cursor-pointer ${layoutMode === 'list' ? 'bg-white text-[#0b5cff] shadow-2xs' : 'text-slate-400'}`}
+                  >
+                    <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+                    </svg>
+                  </button>
+                </div>
+              </div>
             </div>
 
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold text-gray-400 shrink-0">Sort:</span>
-              <select
-                value={sortBy}
-                onChange={(e) => setSortBy(e.target.value)}
-                className="h-10 bg-gray-50 border border-gray-200 px-3 rounded-xl text-xs font-bold text-gray-800 focus:outline-none focus:border-[#0b5cff] cursor-pointer"
-              >
-                <option value="featured">Featured</option>
-                <option value="price-asc">Price: Low to High</option>
-                <option value="price-desc">Price: High to Low</option>
-              </select>
+            <div className="flex items-center justify-between gap-2 pt-1">
+              <div className="flex items-center gap-2 overflow-x-auto hide-scroll">
+                {priceFilters.map(pf => (
+                  <button
+                    key={pf.id}
+                    onClick={() => setPriceFilter(pf.id)}
+                    className={`whitespace-nowrap px-3 py-1.5 rounded-lg text-[11px] font-bold transition cursor-pointer border ${
+                      priceFilter === pf.id
+                        ? 'bg-[#0f172a] text-white border-[#0f172a]'
+                        : 'bg-[#f4f7fc] text-slate-600 border-gray-200/80 hover:border-[#0b5cff]'
+                    }`}
+                  >
+                    {pf.label}
+                  </button>
+                ))}
+              </div>
+
+              {hasActiveFilters && (
+                <button
+                  onClick={() => {
+                    setProductSearch('');
+                    setPriceFilter('ALL');
+                    setSortBy('featured');
+                  }}
+                  className="text-[11px] font-bold text-rose-600 hover:text-rose-700 shrink-0 cursor-pointer px-2 py-1"
+                >
+                  Clear All
+                </button>
+              )}
             </div>
           </div>
 
           {loadingProducts ? (
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
               {[1, 2, 3, 4].map(n => (
-                <div key={n} className="bg-white rounded-2xl border border-gray-200/80 p-4 h-64 animate-pulse">
-                  <div className="h-32 bg-gray-100 rounded-xl mb-3"></div>
+                <div key={n} className="bg-white rounded-3xl border border-gray-200/80 p-4 h-64 animate-pulse">
+                  <div className="h-32 bg-gray-100 rounded-2xl mb-3"></div>
                   <div className="h-4 bg-gray-100 rounded w-3/4 mb-2"></div>
                   <div className="h-4 bg-gray-100 rounded w-1/3"></div>
                 </div>
@@ -859,42 +1041,59 @@ function CategoriesView({ setView, setActiveCategory, addToCart, cart = [], remo
             </div>
           ) : categoryProducts.length === 0 ? (
             <div className="bg-white rounded-3xl border border-gray-200/80 py-16 px-4 text-center shadow-xs">
-              <div className="w-12 h-12 rounded-2xl bg-gray-100 text-gray-400 flex items-center justify-center mx-auto mb-3">
+              <div className="w-12 h-12 rounded-2xl bg-blue-50 text-[#0b5cff] flex items-center justify-center mx-auto mb-3">
                 <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                   <path strokeLinecap="round" strokeLinejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
                 </svg>
               </div>
-              <h3 className="text-base font-bold text-gray-900">No products found in {selectedCategory.name}</h3>
-              <p className="text-xs text-gray-500 mt-1 mb-5">Try another category or browse the full store.</p>
+              <h3 className="text-base font-bold text-gray-900">No products match your filter</h3>
+              <p className="text-xs text-gray-500 mt-1 mb-5">Reset filters or explore another aisle.</p>
               <button
-                onClick={() => setSelectedCategory(null)}
+                onClick={() => {
+                  setPriceFilter('ALL');
+                  setProductSearch('');
+                  setSortBy('featured');
+                }}
                 className="px-5 py-2.5 rounded-xl bg-[#0b5cff] hover:bg-blue-700 text-white text-xs font-bold cursor-pointer transition"
               >
-                Explore Other Categories
+                Reset Filters
               </button>
             </div>
-          ) : (
+          ) : layoutMode === 'grid' ? (
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
               {categoryProducts.map(item => {
                 const itemId = item._id || item.id;
                 const cartItem = cart.find(c => (c._id || c.id) === itemId);
                 const qty = cartItem ? cartItem.quantity : 0;
+                const isWish = wishlistIds.includes(itemId);
                 const price = Number(item.price || 0).toFixed(0);
                 const mrp = (Number(item.price || 0) * 1.15).toFixed(0);
 
                 return (
                   <div
                     key={itemId}
-                    className="bg-white rounded-2xl border border-gray-200/80 p-3.5 flex flex-col justify-between hover:border-[#0b5cff] hover:shadow-md transition group"
+                    className="bg-white rounded-3xl border border-gray-200/80 p-3.5 flex flex-col justify-between hover:border-[#0b5cff] hover:shadow-[0_14px_30px_-12px_rgba(11,92,255,0.18)] transition-all duration-200 group"
                   >
                     <div
                       onClick={() => onSelectProduct && onSelectProduct(item)}
                       className={onSelectProduct ? 'cursor-pointer' : ''}
                     >
-                      <div className="h-36 w-full bg-gray-50 rounded-xl p-3 flex items-center justify-center mb-3 overflow-hidden relative">
-                        <span className="absolute top-2 left-2 bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold px-2 py-0.5 rounded-md">
+                      <div className="h-36 w-full bg-[#f8fafc] rounded-2xl p-3 flex items-center justify-center mb-3 overflow-hidden relative">
+                        <span className="absolute top-2 left-2 bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold px-2 py-0.5 rounded-lg">
                           10m
                         </span>
+                        <button
+                          onClick={(e) => toggleWishlist(e, itemId)}
+                          className={`absolute top-2 right-2 w-7 h-7 rounded-full flex items-center justify-center transition cursor-pointer border ${
+                            isWish
+                              ? 'bg-rose-50 border-rose-200 text-rose-500'
+                              : 'bg-white/90 border-gray-200/80 text-gray-400 hover:text-rose-500'
+                          }`}
+                        >
+                          <svg className="w-3.5 h-3.5" fill={isWish ? 'currentColor' : 'none'} viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
+                          </svg>
+                        </button>
                         <img
                           src={resolveImg(item.imagePath)}
                           alt={item.title}
@@ -929,7 +1128,7 @@ function CategoriesView({ setView, setActiveCategory, addToCart, cart = [], remo
                             Add
                           </button>
                         ) : (
-                          <div className="flex items-center gap-2 bg-[#0b5cff] text-white px-2.5 py-1.5 rounded-xl text-xs font-bold">
+                          <div className="flex items-center gap-2 bg-[#0b5cff] text-white px-2.5 py-1.5 rounded-xl text-xs font-bold shadow-xs">
                             <button onClick={() => removeFromCart && removeFromCart(itemId)} className="cursor-pointer">
                               <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.8}>
                                 <path strokeLinecap="round" strokeLinejoin="round" d="M20 12H4" />
@@ -949,6 +1148,78 @@ function CategoriesView({ setView, setActiveCategory, addToCart, cart = [], remo
                 );
               })}
             </div>
+          ) : (
+            <div className="space-y-3">
+              {categoryProducts.map(item => {
+                const itemId = item._id || item.id;
+                const cartItem = cart.find(c => (c._id || c.id) === itemId);
+                const qty = cartItem ? cartItem.quantity : 0;
+                const isWish = wishlistIds.includes(itemId);
+                const price = Number(item.price || 0).toFixed(0);
+                const mrp = (Number(item.price || 0) * 1.15).toFixed(0);
+
+                return (
+                  <div
+                    key={itemId}
+                    className="bg-white rounded-2xl border border-gray-200/80 p-3.5 flex items-center gap-4 hover:border-[#0b5cff] hover:shadow-sm transition"
+                  >
+                    <div
+                      onClick={() => onSelectProduct && onSelectProduct(item)}
+                      className={`w-20 h-20 bg-[#f8fafc] rounded-xl p-2 flex items-center justify-center shrink-0 relative ${onSelectProduct ? 'cursor-pointer' : ''}`}
+                    >
+                      <img
+                        src={resolveImg(item.imagePath)}
+                        alt={item.title}
+                        loading="lazy"
+                        className="max-h-full max-w-full object-contain"
+                        onError={(e) => (e.target.src = 'https://via.placeholder.com/100')}
+                      />
+                    </div>
+                    <div
+                      onClick={() => onSelectProduct && onSelectProduct(item)}
+                      className={`flex-1 min-w-0 ${onSelectProduct ? 'cursor-pointer' : ''}`}
+                    >
+                      <span className="text-[10px] font-bold uppercase text-[#0b5cff]">{item.category || selectedCategory.name}</span>
+                      <h3 className="text-sm font-bold text-gray-900 truncate">{item.title}</h3>
+                      <div className="flex items-baseline gap-2 mt-1">
+                        <span className="text-base font-extrabold text-gray-900">₹{price}</span>
+                        <span className="text-xs text-gray-400 line-through">₹{mrp}</span>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        onClick={(e) => toggleWishlist(e, itemId)}
+                        className={`w-9 h-9 rounded-xl flex items-center justify-center transition cursor-pointer border ${
+                          isWish
+                            ? 'bg-rose-50 border-rose-200 text-rose-500'
+                            : 'bg-gray-50 border-gray-200 text-gray-400 hover:text-rose-500'
+                        }`}
+                      >
+                        <svg className="w-4 h-4" fill={isWish ? 'currentColor' : 'none'} viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
+                        </svg>
+                      </button>
+                      {addToCart && (
+                        qty === 0 ? (
+                          <button
+                            onClick={() => addToCart(item)}
+                            className="px-4 py-2 rounded-xl bg-blue-50 hover:bg-[#0b5cff] text-[#0b5cff] hover:text-white border border-blue-200 text-xs font-bold transition cursor-pointer"
+                          >
+                            + Add
+                          </button>
+                        ) : (
+                          <div className="flex items-center gap-2.5 bg-[#0b5cff] text-white px-3 py-2 rounded-xl text-xs font-bold">
+                            <button onClick={() => removeFromCart && removeFromCart(itemId)} className="cursor-pointer">−</button>
+                            <span>{qty}</span>
+                            <button onClick={() => addToCart(item)} className="cursor-pointer">+</button>
+                          </div>
+                        )
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           )}
         </div>
       </div>
@@ -956,57 +1227,69 @@ function CategoriesView({ setView, setActiveCategory, addToCart, cart = [], remo
   }
 
   return (
-    <div className="min-h-screen bg-[#f5f7fb] pb-28 relative z-10 selection:bg-blue-100 selection:text-blue-900">
-      <div className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-gray-200/80 shadow-2xs">
+    <div className="min-h-screen bg-[#f4f7fc] pb-24 relative z-10 selection:bg-blue-100 selection:text-blue-900">
+      <div className="fixed inset-0 overflow-hidden pointer-events-none -z-10">
+        <div className="absolute -top-36 -right-36 w-[26rem] h-[26rem] bg-blue-200/35 rounded-full blur-[120px]"></div>
+        <div className="absolute top-1/3 -left-36 w-[24rem] h-[24rem] bg-indigo-200/30 rounded-full blur-[120px]"></div>
+        <div className="absolute bottom-0 right-1/4 w-[22rem] h-[22rem] bg-emerald-200/25 rounded-full blur-[120px]"></div>
+      </div>
+
+      <div className="sticky top-0 z-30 bg-[#f4f7fc]/90 backdrop-blur-md border-b border-gray-200/70">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-5 pb-4">
-          <div className="flex items-center justify-between gap-4 mb-4">
-            <div className="flex items-center gap-3.5">
+          <div className="flex items-center justify-between gap-3 mb-4">
+            <div className="flex items-center gap-3.5 min-w-0">
               <button
                 onClick={() => setView('home')}
-                className="w-10 h-10 bg-white rounded-xl flex items-center justify-center shadow-xs border border-gray-200 text-gray-700 hover:border-[#0b5cff] hover:text-[#0b5cff] transition cursor-pointer shrink-0"
+                className="w-11 h-11 sm:w-12 sm:h-12 bg-white rounded-full flex items-center justify-center shadow-[0_4px_16px_rgba(15,23,42,0.08)] border border-gray-100 text-[#0f172a] hover:text-[#0b5cff] active:scale-95 transition cursor-pointer shrink-0"
               >
-                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
                   <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
                 </svg>
               </button>
-              <div>
-                <h1 className="text-xl sm:text-2xl font-extrabold text-gray-900 tracking-tight leading-none">
+              <div className="min-w-0">
+                <h1 className="text-2xl sm:text-3xl font-black text-[#0f172a] tracking-tight leading-none truncate">
                   Categories
                 </h1>
-                <p className="text-xs font-medium text-gray-500 mt-1">
-                  Browse curated aisles for 10-minute delivery
+                <p className="text-xs sm:text-sm font-bold text-slate-400 mt-1 truncate">
+                  Zippy Curations & 10-Min Aisles
                 </p>
               </div>
             </div>
 
-            <span className="hidden sm:inline-flex items-center gap-1.5 text-xs font-bold text-[#0b5cff] bg-blue-50 border border-blue-100 px-3 py-1.5 rounded-xl">
-              {CATEGORIES_DATA.length} Curations
-            </span>
+            <button
+              onClick={() => handleOpenCategory(CATEGORIES_DATA[7])}
+              className="bg-white rounded-full px-4 py-2.5 shadow-[0_4px_16px_rgba(15,23,42,0.06)] border border-gray-100 text-[#0f172a] hover:text-[#0b5cff] text-xs sm:text-sm font-bold flex items-center gap-2 transition cursor-pointer shrink-0"
+            >
+              <svg className="w-4 h-4 text-[#0b5cff]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.3}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+              </svg>
+              <span>Deals</span>
+            </button>
           </div>
 
           <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center">
             <div className="relative flex-1 group">
-              <svg className="w-4 h-4 text-gray-400 group-focus-within:text-[#0b5cff] absolute left-3.5 top-1/2 -translate-y-1/2 transition-colors" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+              <svg className="w-4 h-4 text-slate-400 group-focus-within:text-[#0b5cff] absolute left-4 top-1/2 -translate-y-1/2 transition-colors" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.3}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
               </svg>
               <input
                 type="text"
-                placeholder="Search categories..."
+                placeholder="Search categories, fresh, electronics..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full h-11 bg-gray-50 border border-gray-200 focus:border-[#0b5cff] focus:bg-white text-gray-900 text-xs sm:text-sm font-semibold rounded-xl pl-10 pr-4 outline-none transition placeholder-gray-400"
+                className="w-full h-11 bg-white border border-gray-200/90 focus:border-[#0b5cff] focus:ring-2 focus:ring-blue-100 text-gray-900 text-xs sm:text-sm font-semibold rounded-2xl pl-11 pr-4 outline-none transition shadow-2xs placeholder-slate-400"
               />
             </div>
 
-            <div className="flex gap-1.5 overflow-x-auto hide-scroll">
+            <div className="flex items-center gap-2 overflow-x-auto hide-scroll">
               {filters.map(f => (
                 <button
                   key={f.id}
                   onClick={() => setActiveFilter(f.id)}
-                  className={`whitespace-nowrap px-4 py-2.5 rounded-xl text-xs font-bold transition cursor-pointer border ${
+                  className={`whitespace-nowrap px-4 py-2.5 rounded-full text-xs font-bold transition cursor-pointer border ${
                     activeFilter === f.id
-                      ? 'bg-[#111827] text-white border-[#111827] shadow-xs'
-                      : 'bg-white text-gray-600 border-gray-200 hover:border-gray-300 hover:text-gray-900'
+                      ? 'bg-[#0b5cff] text-white border-[#0b5cff] shadow-[0_6px_18px_rgba(11,92,255,0.28)]'
+                      : 'bg-white text-slate-600 border-gray-200/80 hover:border-[#0b5cff] hover:text-[#0b5cff]'
                   }`}
                 >
                   {f.label}
@@ -1018,120 +1301,333 @@ function CategoriesView({ setView, setActiveCategory, addToCart, cart = [], remo
       </div>
 
       <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-6 animate-fade-in-up">
+        {recentCategories.length > 0 && activeFilter === 'All' && searchQuery === '' && (
+          <div className="mb-5 flex items-center gap-2 overflow-x-auto hide-scroll">
+            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider shrink-0 flex items-center gap-1">
+              <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              Recent:
+            </span>
+            {recentCategories.map(name => {
+              const catObj = CATEGORIES_DATA.find(c => c.name === name);
+              if (!catObj) return null;
+              return (
+                <button
+                  key={name}
+                  onClick={() => handleOpenCategory(catObj)}
+                  className="px-3 py-1.5 rounded-full bg-white border border-gray-200/90 hover:border-[#0b5cff] text-xs font-bold text-slate-700 hover:text-[#0b5cff] transition cursor-pointer shrink-0 flex items-center gap-1.5 shadow-2xs"
+                >
+                  {getCategoryIcon(catObj.name, 'w-3.5 h-3.5 text-[#0b5cff]')}
+                  {catObj.name}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
         {activeFilter === 'All' && searchQuery === '' && (
-          <div className="mb-8">
-            <div className="flex items-center justify-between mb-3.5">
-              <h2 className="text-sm sm:text-base font-bold text-gray-900 flex items-center gap-2">
-                <svg className="w-4 h-4 text-[#0b5cff]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" />
-                </svg>
-                Trending Now
-              </h2>
+          <>
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 mb-6">
+              <div className="lg:col-span-8 relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#0b5cff] via-blue-700 to-[#0f172a] p-6 sm:p-7 text-white shadow-[0_18px_45px_-15px_rgba(11,92,255,0.35)] flex flex-col justify-between">
+                <div className="absolute -top-16 -right-16 w-48 h-48 bg-white/10 rounded-full blur-2xl pointer-events-none"></div>
+                <div className="absolute -bottom-16 left-1/3 w-44 h-44 bg-cyan-400/20 rounded-full blur-2xl pointer-events-none"></div>
+
+                <div className="relative z-10">
+                  <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest bg-white/15 px-3 py-1 rounded-full text-blue-100 mb-3">
+                    <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.4}>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+                    </svg>
+                    Hyper-Local Express
+                  </span>
+                  <h2 className="text-2xl sm:text-3xl font-black tracking-tight leading-tight">
+                    Everything you need, delivered in 10 mins
+                  </h2>
+                  <p className="text-xs sm:text-sm text-blue-100/85 font-medium mt-1.5 max-w-lg">
+                    Tap any aisle to browse live store stock, instant price drops, and verified express dispatch.
+                  </p>
+                </div>
+
+                <div className="relative z-10 mt-5 flex flex-wrap items-center gap-3">
+                  <button
+                    onClick={() => handleOpenCategory(CATEGORIES_DATA[0])}
+                    className="bg-white text-[#0f172a] hover:bg-blue-50 px-5 py-2.5 rounded-2xl text-xs font-extrabold shadow-md transition cursor-pointer flex items-center gap-2"
+                  >
+                    Explore Fresh
+                    <svg className="w-4 h-4 text-[#0b5cff]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+                    </svg>
+                  </button>
+                  <span className="text-xs font-bold text-blue-100/90 flex items-center gap-1.5">
+                    <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                    {CATEGORIES_DATA.length} Live Aisles Open
+                  </span>
+                </div>
+              </div>
+
+              <div
+                onClick={() => handleOpenCategory(CATEGORIES_DATA[7])}
+                className="lg:col-span-4 relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#0f172a] to-slate-800 p-6 text-white shadow-md cursor-pointer group flex flex-col justify-between border border-slate-700/60"
+              >
+                <div className="absolute -right-10 -bottom-10 w-36 h-36 bg-rose-500/20 rounded-full blur-2xl pointer-events-none"></div>
+                <div>
+                  <div className="flex items-center justify-between mb-3">
+                    <span className="text-[10px] font-extrabold uppercase tracking-widest bg-rose-500/20 text-rose-300 border border-rose-500/30 px-2.5 py-1 rounded-full">
+                      Flash Clearance
+                    </span>
+                    <span className="text-xs font-mono font-extrabold text-amber-300 bg-white/10 px-2.5 py-1 rounded-lg">
+                      {formatTimer(flashSeconds)}
+                    </span>
+                  </div>
+                  <h3 className="text-xl font-black tracking-tight">50% Off Zone</h3>
+                  <p className="text-xs text-slate-300 font-medium mt-1">
+                    Limited-time markdowns across top daily essentials.
+                  </p>
+                </div>
+
+                <div className="mt-5 flex items-center justify-between text-xs font-bold text-blue-300 group-hover:text-white transition">
+                  <span>Shop Clearance</span>
+                  <span className="w-8 h-8 rounded-full bg-white/10 group-hover:bg-[#0b5cff] flex items-center justify-center transition">
+                    <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+                    </svg>
+                  </span>
+                </div>
+              </div>
             </div>
 
-            <div className="flex gap-4 overflow-x-auto hide-scroll pb-2">
-              {trendingCategories.map((cat, i) => (
-                <div
-                  key={`trend-${i}`}
-                  onClick={() => handleOpenCategory(cat)}
-                  className="min-w-[260px] sm:min-w-[290px] h-[155px] relative rounded-3xl overflow-hidden group cursor-pointer shadow-xs border border-gray-200/80 shrink-0"
-                >
-                  <img
-                    src={cat.img}
-                    loading="lazy"
-                    alt={cat.name}
-                    className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-r from-[#111827]/90 via-[#111827]/50 to-transparent"></div>
-
-                  <div className="absolute inset-0 p-5 flex flex-col justify-between">
-                    <div className="flex justify-between items-start">
-                      <span className="w-10 h-10 rounded-xl bg-white/95 text-[#0b5cff] flex items-center justify-center shadow-sm">
-                        {getCategoryIcon(cat.name, 'w-5 h-5')}
-                      </span>
-                      {cat.offer && (
-                        <span className="bg-[#0b5cff] text-white text-[10px] font-bold uppercase tracking-wide px-2.5 py-1 rounded-lg">
-                          {cat.offer}
-                        </span>
-                      )}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-7">
+              {QUICK_COLLECTIONS.map((col, idx) => {
+                const targetObj = CATEGORIES_DATA.find(c => c.name === col.target);
+                return (
+                  <button
+                    key={idx}
+                    onClick={() => targetObj && handleOpenCategory(targetObj)}
+                    className="bg-white rounded-2xl p-3.5 border border-gray-200/80 hover:border-[#0b5cff] hover:shadow-sm transition text-left cursor-pointer group flex items-center justify-between gap-2"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs font-extrabold text-[#0f172a] group-hover:text-[#0b5cff] transition truncate">{col.label}</p>
+                      <p className="text-[11px] font-medium text-slate-400 truncate mt-0.5">{col.sub}</p>
                     </div>
-                    <div className="flex items-end justify-between">
-                      <div>
-                        <h3 className="text-white font-extrabold text-xl leading-tight">{cat.name}</h3>
-                        <p className="text-gray-300 font-medium text-xs mt-0.5">{cat.items}</p>
+                    <span className="w-7 h-7 rounded-xl bg-blue-50 text-[#0b5cff] group-hover:bg-[#0b5cff] group-hover:text-white flex items-center justify-center shrink-0 transition">
+                      <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+                      </svg>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="mb-8">
+              <div className="flex items-center justify-between mb-3.5">
+                <h2 className="text-sm sm:text-base font-extrabold text-[#0f172a] flex items-center gap-2">
+                  <span className="w-7 h-7 rounded-lg bg-blue-100 text-[#0b5cff] flex items-center justify-center">
+                    <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.3}>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" />
+                    </svg>
+                  </span>
+                  Trending Aisles
+                </h2>
+                <span className="text-xs font-bold text-slate-400">Most shopped today</span>
+              </div>
+
+              <div className="flex gap-4 overflow-x-auto hide-scroll pb-2">
+                {trendingCategories.map((cat, i) => (
+                  <div
+                    key={`trend-${i}`}
+                    onClick={() => handleOpenCategory(cat)}
+                    className="min-w-[260px] sm:min-w-[295px] h-[160px] relative rounded-3xl overflow-hidden group cursor-pointer shadow-sm border border-white/60 shrink-0"
+                  >
+                    <img
+                      src={cat.img}
+                      loading="lazy"
+                      alt={cat.name}
+                      className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-[#0f172a]/95 via-[#0f172a]/45 to-transparent"></div>
+
+                    <div className="absolute inset-0 p-4 sm:p-5 flex flex-col justify-between">
+                      <div className="flex justify-between items-start">
+                        <span className={`w-10 h-10 rounded-2xl bg-gradient-to-br ${cat.grad} text-white flex items-center justify-center shadow-md`}>
+                          {getCategoryIcon(cat.name, 'w-5 h-5')}
+                        </span>
+                        {cat.offer && (
+                          <span className="bg-white/95 text-[#0f172a] text-[10px] font-extrabold uppercase tracking-wide px-2.5 py-1 rounded-full shadow-xs">
+                            {cat.offer}
+                          </span>
+                        )}
                       </div>
-                      <span className="w-8 h-8 rounded-full bg-white/15 text-white flex items-center justify-center group-hover:bg-[#0b5cff] transition">
-                        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                      <div className="flex items-end justify-between">
+                        <div>
+                          <h3 className="text-white font-black text-xl leading-tight">{cat.name}</h3>
+                          <p className="text-slate-300 font-semibold text-xs mt-0.5">{cat.items} · {cat.eta}</p>
+                        </div>
+                        <span className="w-8 h-8 rounded-full bg-white/20 backdrop-blur-sm text-white flex items-center justify-center group-hover:bg-[#0b5cff] transition">
+                          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+                          </svg>
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </>
+        )}
+
+        <div className="flex items-center justify-between mb-4">
+          <div className="flex items-center gap-2.5">
+            <h2 className="text-sm sm:text-base font-extrabold text-[#0f172a]">
+              {searchQuery ? 'Search Results' : activeFilter === 'All' ? 'All Categories' : activeFilter}
+            </h2>
+            <span className="text-xs font-bold text-[#0b5cff] bg-blue-50 border border-blue-100 px-2.5 py-0.5 rounded-full">
+              {filteredCategories.length}
+            </span>
+          </div>
+
+          <div className="flex items-center bg-white p-1 rounded-xl border border-gray-200/90 shadow-2xs">
+            <button
+              onClick={() => setLayoutMode('grid')}
+              className={`p-1.5 rounded-lg transition cursor-pointer ${layoutMode === 'grid' ? 'bg-blue-50 text-[#0b5cff]' : 'text-slate-400'}`}
+            >
+              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />
+              </svg>
+            </button>
+            <button
+              onClick={() => setLayoutMode('list')}
+              className={`p-1.5 rounded-lg transition cursor-pointer ${layoutMode === 'list' ? 'bg-blue-50 text-[#0b5cff]' : 'text-slate-400'}`}
+            >
+              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        {filteredCategories.length === 0 ? (
+          <div className="bg-white rounded-3xl border border-gray-200/80 text-center py-16 px-4 shadow-xs">
+            <div className="w-12 h-12 rounded-2xl bg-blue-50 text-[#0b5cff] flex items-center justify-center mx-auto mb-3">
+              <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+              </svg>
+            </div>
+            <h3 className="text-base font-bold text-gray-900">
+              {activeFilter === 'Saved' ? 'No saved aisles yet' : 'No categories found'}
+            </h3>
+            <p className="text-xs text-gray-500 mt-1">
+              {activeFilter === 'Saved'
+                ? 'Tap the heart icon on any category to pin it here.'
+                : 'Try a different keyword or reset your filter.'}
+            </p>
+          </div>
+        ) : layoutMode === 'grid' ? (
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+            {filteredCategories.map((cat, i) => {
+              const isPinned = pinnedCategories.includes(cat.name);
+              return (
+                <div
+                  key={i}
+                  onClick={() => handleOpenCategory(cat)}
+                  className={`bg-white rounded-3xl p-3 border border-gray-200/80 ${cat.hoverBorder} ${cat.glow} hover:shadow-xl hover:-translate-y-0.5 transition-all duration-200 cursor-pointer group flex flex-col justify-between`}
+                >
+                  <div className="w-full h-32 sm:h-36 rounded-2xl overflow-hidden relative bg-gray-100 mb-3">
+                    <img
+                      src={cat.img}
+                      loading="lazy"
+                      alt={cat.name}
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-transparent"></div>
+                    <div className={`absolute top-2.5 left-2.5 w-9 h-9 rounded-xl bg-gradient-to-br ${cat.grad} text-white flex items-center justify-center shadow-md`}>
+                      {getCategoryIcon(cat.name, 'w-4 h-4')}
+                    </div>
+                    <button
+                      onClick={(e) => togglePinCategory(e, cat.name)}
+                      className={`absolute top-2.5 right-2.5 w-8 h-8 rounded-full flex items-center justify-center backdrop-blur-sm transition cursor-pointer ${
+                        isPinned
+                          ? 'bg-rose-500 text-white shadow-sm'
+                          : 'bg-black/40 text-white/90 hover:bg-white hover:text-rose-500'
+                      }`}
+                    >
+                      <svg className="w-3.5 h-3.5" fill={isPinned ? 'currentColor' : 'none'} viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.3}>
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
+                      </svg>
+                    </button>
+                    {cat.offer && (
+                      <span className="absolute bottom-2.5 left-2.5 bg-white/95 text-[#0f172a] text-[10px] font-extrabold px-2.5 py-0.5 rounded-full shadow-xs">
+                        {cat.offer}
+                      </span>
+                    )}
+                    <span className="absolute bottom-2.5 right-2.5 bg-black/55 backdrop-blur-sm text-white text-[10px] font-bold px-2 py-0.5 rounded-md">
+                      {cat.eta}
+                    </span>
+                  </div>
+
+                  <div className="px-1 pb-1">
+                    <h3 className="font-extrabold text-[#0f172a] text-sm sm:text-base group-hover:text-[#0b5cff] transition-colors truncate">
+                      {cat.name}
+                    </h3>
+                    <div className="flex items-center justify-between mt-1.5">
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md border ${cat.soft}`}>
+                        {cat.items}
+                      </span>
+                      <span className="w-7 h-7 rounded-full bg-slate-100 text-slate-500 group-hover:bg-[#0b5cff] group-hover:text-white flex items-center justify-center transition">
+                        <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
                           <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
                         </svg>
                       </span>
                     </div>
                   </div>
                 </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="text-sm sm:text-base font-bold text-gray-900">
-            {searchQuery ? 'Search Results' : activeFilter === 'All' ? 'All Categories' : activeFilter}
-          </h2>
-          <span className="text-xs font-semibold text-gray-400">
-            {filteredCategories.length} shown
-          </span>
-        </div>
-
-        {filteredCategories.length === 0 ? (
-          <div className="bg-white rounded-3xl border border-gray-200/80 text-center py-16 px-4">
-            <div className="w-12 h-12 rounded-2xl bg-gray-100 text-gray-400 flex items-center justify-center mx-auto mb-3">
-              <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-              </svg>
-            </div>
-            <h3 className="text-base font-bold text-gray-900">No categories found</h3>
-            <p className="text-xs text-gray-500 mt-1">Try a different keyword or reset your filter.</p>
+              );
+            })}
           </div>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
-            {filteredCategories.map((cat, i) => (
-              <div
-                key={i}
-                onClick={() => handleOpenCategory(cat)}
-                className="bg-white rounded-3xl p-3 border border-gray-200/80 hover:border-[#0b5cff] hover:shadow-md transition-all duration-200 cursor-pointer group flex flex-col justify-between"
-              >
-                <div className="w-full h-32 sm:h-36 rounded-2xl overflow-hidden relative bg-gray-100 mb-3">
-                  <img
-                    src={cat.img}
-                    loading="lazy"
-                    alt={cat.name}
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                  />
-                  <div className={`absolute top-2.5 left-2.5 w-8 h-8 rounded-xl bg-white/95 flex items-center justify-center shadow-xs ${cat.tint.split(' ')[1]}`}>
-                    {getCategoryIcon(cat.name, 'w-4 h-4')}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {filteredCategories.map((cat, i) => {
+              const isPinned = pinnedCategories.includes(cat.name);
+              return (
+                <div
+                  key={i}
+                  onClick={() => handleOpenCategory(cat)}
+                  className={`bg-white rounded-2xl p-3 border border-gray-200/80 ${cat.hoverBorder} hover:shadow-md transition cursor-pointer group flex items-center gap-3.5`}
+                >
+                  <div className="w-16 h-16 rounded-xl overflow-hidden relative shrink-0 bg-gray-100">
+                    <img src={cat.img} loading="lazy" alt={cat.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+                    <div className={`absolute bottom-1 right-1 w-6 h-6 rounded-lg bg-gradient-to-br ${cat.grad} text-white flex items-center justify-center shadow-xs`}>
+                      {getCategoryIcon(cat.name, 'w-3 h-3')}
+                    </div>
                   </div>
-                  {cat.offer && (
-                    <span className="absolute bottom-2.5 left-2.5 bg-[#111827]/90 text-white text-[10px] font-bold px-2 py-0.5 rounded-md">
-                      {cat.offer}
-                    </span>
-                  )}
-                </div>
-
-                <div className="px-1 pb-1">
-                  <h3 className="font-bold text-gray-900 text-sm sm:text-base group-hover:text-[#0b5cff] transition-colors truncate">
-                    {cat.name}
-                  </h3>
-                  <div className="flex items-center justify-between mt-1">
-                    <p className="text-xs font-medium text-gray-400">{cat.items}</p>
-                    <span className="w-7 h-7 rounded-full bg-gray-50 text-gray-400 group-hover:bg-[#0b5cff] group-hover:text-white flex items-center justify-center transition">
-                      <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
-                      </svg>
-                    </span>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2">
+                      <h3 className="font-extrabold text-[#0f172a] text-sm group-hover:text-[#0b5cff] transition truncate">{cat.name}</h3>
+                      {cat.offer && (
+                        <span className="text-[10px] font-bold bg-blue-50 text-[#0b5cff] px-2 py-0.5 rounded-full shrink-0">{cat.offer}</span>
+                      )}
+                    </div>
+                    <p className="text-xs font-medium text-slate-400 mt-0.5">{cat.items} · {cat.eta} delivery</p>
                   </div>
+                  <button
+                    onClick={(e) => togglePinCategory(e, cat.name)}
+                    className={`w-8 h-8 rounded-full flex items-center justify-center transition cursor-pointer shrink-0 ${
+                      isPinned ? 'bg-rose-50 text-rose-500' : 'bg-slate-100 text-slate-400 hover:text-rose-500'
+                    }`}
+                  >
+                    <svg className="w-4 h-4" fill={isPinned ? 'currentColor' : 'none'} viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
+                    </svg>
+                  </button>
+                  <span className="w-8 h-8 rounded-full bg-slate-100 text-slate-500 group-hover:bg-[#0b5cff] group-hover:text-white flex items-center justify-center transition shrink-0">
+                    <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+                    </svg>
+                  </span>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>
