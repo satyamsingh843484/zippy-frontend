@@ -412,8 +412,13 @@ export default function App() {
         {view === 'account' && (!user || user.role === 'CUSTOMER') && <AccountView user={user} onLogout={handleLogout} setView={setView} />}
         {view === 'help' && (!user || user.role === 'CUSTOMER') && <HelpView setView={setView} />}
         
-        {view === 'seller' && <SellerDashboard user={user} onLogout={handleLogout} />}
-        {view === 'pending' && <PendingApprovalView onLogout={handleLogout} />}
+        {String(user?.role || '').toUpperCase() === 'SELLER' && (
+          user?.isApproved || String(user?.status || '').toUpperCase() === 'APPROVED' ? (
+            <SellerDashboard user={user} onLogout={handleLogout} />
+          ) : (
+            <PendingApprovalView user={user} onLogout={handleLogout} />
+          )
+        )}
         {view === 'admin' && <AdminDashboardView user={user} onLogout={handleLogout} />}
       </main>
 
@@ -1716,14 +1721,89 @@ function AuthComponent({ onLogin }) {
 /* =========================================
    PENDING APPROVAL VIEW (NAYA CODE YAHAN AAYEGA)
 ========================================= */
-function PendingApprovalView({ onLogout }) {
+function PendingApprovalView({ user, onLogout }) {
+  const status = String(user?.status || '').toUpperCase();
+  const isRejected = status === 'REJECTED' || user?.isRejected === true;
+
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center p-4">
-      <div className="bg-white p-8 rounded-[2rem] shadow-[0_4px_20px_rgba(0,0,0,0.05)] max-w-md w-full text-center border border-gray-100 animate-fade-in-up">
-        <div className="w-24 h-24 bg-yellow-50 text-yellow-500 rounded-full flex items-center justify-center mx-auto mb-6 text-5xl shadow-sm border-4 border-yellow-100/50">⏳</div>
-        <h2 className="text-2xl font-black text-gray-900 mb-4 tracking-tight">Account Under Review</h2>
-        <p className="text-gray-600 mb-8 leading-relaxed text-sm">Welcome to Zippy! Your seller application has been received successfully. Our admin team is reviewing your profile to maintain platform quality. Please check back later.</p>
-        <button onClick={onLogout} className="w-full py-4 bg-gray-900 hover:bg-black text-white rounded-xl font-bold transition-all shadow-md cursor-pointer hover:shadow-lg">Logout & Check Later</button>
+    <div className="min-h-screen bg-[#f6f7fb] flex flex-col items-center justify-center p-4">
+      <div className="bg-white p-8 rounded-[2rem] shadow-[0_20px_50px_rgba(0,0,0,0.06)] max-w-md w-full text-center border border-gray-200/80 animate-fade-in-up">
+        <div
+          className={`w-20 h-20 rounded-2xl flex items-center justify-center mx-auto mb-5 text-4xl border ${
+            isRejected
+              ? 'bg-rose-50 text-rose-600 border-rose-200'
+              : 'bg-amber-50 text-amber-500 border-amber-200'
+          }`}
+        >
+          {isRejected ? '✕' : '⏳'}
+        </div>
+
+        <span
+          className={`inline-flex items-center gap-1.5 text-[10px] font-black px-3.5 py-1 rounded-full uppercase tracking-widest mb-3 ${
+            isRejected
+              ? 'bg-rose-50 text-rose-600 border border-rose-200'
+              : 'bg-amber-50 text-amber-700 border border-amber-200'
+          }`}
+        >
+          <span
+            className={`w-1.5 h-1.5 rounded-full ${
+              isRejected ? 'bg-rose-500' : 'bg-amber-500 animate-pulse'
+            }`}
+          ></span>
+          {isRejected ? 'Application Rejected' : 'Approval Pending'}
+        </span>
+
+        <h2 className="text-2xl font-black text-gray-900 mb-3 tracking-tight">
+          {isRejected ? 'Seller Request Not Approved' : 'Account Under Review'}
+        </h2>
+
+        <p className="text-gray-500 font-bold mb-6 leading-relaxed text-xs md:text-sm">
+          {isRejected
+            ? 'Your seller application was rejected by the Zippy Admin team. Please contact support or logout to use another account.'
+            : 'Welcome to Zippy! Your seller application has been received. Our admin team is reviewing your profile. Please check back later.'}
+        </p>
+
+        <div className="bg-[#f6f7fb] rounded-2xl p-4 border border-gray-200/70 text-left space-y-1.5 mb-6">
+          <div className="flex justify-between text-xs font-bold">
+            <span className="text-gray-400">Account</span>
+            <span className="text-gray-900">{user?.name || 'Seller'}</span>
+          </div>
+          <div className="flex justify-between text-xs font-bold">
+            <span className="text-gray-400">Contact</span>
+            <span className="text-gray-900">{user?.phone || user?.mobile || user?.email || '—'}</span>
+          </div>
+          <div className="flex justify-between text-xs font-bold">
+            <span className="text-gray-400">Status</span>
+            <span className={isRejected ? 'text-rose-600 font-black' : 'text-amber-600 font-black'}>
+              {isRejected ? 'REJECTED' : 'PENDING'}
+            </span>
+          </div>
+        </div>
+
+        <div className="space-y-2.5">
+          {!isRejected ? (
+            <button
+              onClick={() => window.location.reload()}
+              className="w-full py-3.5 bg-[#0b5cff] hover:bg-blue-700 text-white rounded-xl font-black text-xs md:text-sm transition-all shadow-md cursor-pointer"
+            >
+              Check Status Again
+            </button>
+          ) : (
+            <a
+              href="mailto:support@zippygroceries.com?subject=Rejected%20Seller%20Application"
+              className="block w-full py-3.5 bg-gray-900 hover:bg-black text-white rounded-xl font-black text-xs md:text-sm transition-all"
+            >
+              Contact Zippy Support
+            </a>
+          )}
+
+          <button
+            onClick={onLogout}
+            className="w-full py-3.5 bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 rounded-xl font-black text-xs md:text-sm transition-all cursor-pointer"
+          >
+            Logout
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -2756,6 +2836,99 @@ function AdminDashboardView({ user, onLogout }) {
           </p>
         </div>
 
+      </div>
+    </div>
+  );
+}
+function AdminDashboardView({ user, onLogout }) {
+  // ... your existing AdminDashboardView code ...
+}
+
+function SellerStatusView({ user, onLogout }) {
+  const status = String(user?.status || '').toUpperCase();
+  const isRejected = status === 'REJECTED' || user?.isRejected === true;
+
+  return (
+    <div className="min-h-[80vh] bg-[#f6f7fb] flex items-center justify-center px-4 py-12">
+      <div className="max-w-md w-full bg-white rounded-[2rem] border border-gray-200/80 shadow-[0_20px_50px_rgba(0,0,0,0.06)] p-7 md:p-8 text-center">
+        <div
+          className={`w-16 h-16 mx-auto rounded-2xl flex items-center justify-center text-3xl mb-5 ${
+            isRejected
+              ? 'bg-rose-50 text-rose-600 border border-rose-200'
+              : 'bg-amber-50 text-amber-600 border border-amber-200'
+          }`}
+        >
+          {isRejected ? '✕' : '⏳'}
+        </div>
+
+        <span
+          className={`inline-flex items-center gap-1.5 text-[10px] font-black px-3.5 py-1 rounded-full uppercase tracking-widest mb-3 ${
+            isRejected
+              ? 'bg-rose-50 text-rose-600 border border-rose-200'
+              : 'bg-amber-50 text-amber-700 border border-amber-200'
+          }`}
+        >
+          <span
+            className={`w-1.5 h-1.5 rounded-full ${
+              isRejected ? 'bg-rose-500' : 'bg-amber-500 animate-pulse'
+            }`}
+          ></span>
+          {isRejected ? 'Application Rejected' : 'Approval Pending'}
+        </span>
+
+        <h2 className="text-2xl font-black text-gray-900 tracking-tight">
+          {isRejected ? 'Seller Request Not Approved' : 'Verification In Progress'}
+        </h2>
+
+        <p className="text-xs md:text-sm font-bold text-gray-500 mt-2 leading-relaxed">
+          {isRejected
+            ? 'Your seller application was rejected by the Zippy Admin team. Please contact support or sign out to use another account.'
+            : 'Your seller application is currently under review. You will get full dashboard access as soon as an admin approves it.'}
+        </p>
+
+        <div className="mt-6 bg-[#f6f7fb] rounded-2xl p-4 border border-gray-200/70 text-left space-y-1.5">
+          <div className="flex justify-between text-xs font-bold">
+            <span className="text-gray-400">Account</span>
+            <span className="text-gray-900">{user?.name || 'Seller'}</span>
+          </div>
+          <div className="flex justify-between text-xs font-bold">
+            <span className="text-gray-400">Contact</span>
+            <span className="text-gray-900">{user?.phone || user?.mobile || user?.email || '—'}</span>
+          </div>
+          <div className="flex justify-between text-xs font-bold">
+            <span className="text-gray-400">Status</span>
+            <span className={isRejected ? 'text-rose-600 font-black' : 'text-amber-600 font-black'}>
+              {isRejected ? 'REJECTED' : 'PENDING'}
+            </span>
+          </div>
+        </div>
+
+        <div className="mt-6 space-y-2.5">
+          {!isRejected && (
+            <button
+              onClick={() => window.location.reload()}
+              className="w-full bg-[#0b5cff] hover:bg-blue-700 text-white font-black text-xs md:text-sm py-3.5 rounded-xl transition-all cursor-pointer shadow-md"
+            >
+              Check Status Again
+            </button>
+          )}
+
+          {isRejected && (
+            <a
+              href="mailto:support@zippygroceries.com?subject=Rejected%20Seller%20Application"
+              className="block w-full bg-gray-900 hover:bg-black text-white font-black text-xs md:text-sm py-3.5 rounded-xl transition-all"
+            >
+              Contact Zippy Support
+            </a>
+          )}
+
+          <button
+            onClick={onLogout}
+            className="w-full bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 font-black text-xs md:text-sm py-3.5 rounded-xl transition-all cursor-pointer"
+          >
+            Logout
+          </button>
+        </div>
       </div>
     </div>
   );
