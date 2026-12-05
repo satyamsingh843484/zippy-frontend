@@ -4421,6 +4421,25 @@ function ZippyCafeSection({ cart = [], addToCart, removeFromCart, onOpenCart }) 
     }
   });
 
+  useEffect(() => {
+    if (!customizingItem) return;
+    const prevBodyOverflow = document.body.style.overflow;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    document.body.style.overflow = 'hidden';
+    document.documentElement.style.overflow = 'hidden';
+
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') setCustomizingItem(null);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      document.body.style.overflow = prevBodyOverflow;
+      document.documentElement.style.overflow = prevHtmlOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [customizingItem]);
+
   const toggleFavorite = (e, id) => {
     e.stopPropagation();
     const updated = favorites.includes(id)
@@ -4556,9 +4575,9 @@ function ZippyCafeSection({ cart = [], addToCart, removeFromCart, onOpenCart }) 
   const activeSortLabel = SORT_OPTIONS.find((o) => o.id === sortBy)?.label || 'Featured';
 
   return (
-    <section className="w-full bg-[#f4f7fc] py-10 md:py-12 my-6 border-y border-gray-200/80">
+    <section className="w-full bg-[#f4f7fc] py-7 md:py-11 my-5 border-y border-gray-200/80">
       {comboToast && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[120] bg-[#0f172a] text-white px-4 py-2.5 rounded-xl shadow-[0_14px_34px_rgba(15,23,42,0.28)] text-xs font-bold flex items-center gap-2">
+        <div className="fixed bottom-24 sm:bottom-6 left-1/2 -translate-x-1/2 z-[99999] bg-[#0f172a] text-white px-4 py-2.5 rounded-xl shadow-[0_14px_34px_rgba(15,23,42,0.28)] text-xs font-bold flex items-center gap-2 whitespace-nowrap">
           <span className="w-5 h-5 rounded-full bg-emerald-500 text-white flex items-center justify-center shrink-0">
             <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
@@ -4569,163 +4588,161 @@ function ZippyCafeSection({ cart = [], addToCart, removeFromCart, onOpenCart }) 
       )}
 
       <div className="max-w-[1400px] mx-auto px-4 md:px-8">
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 mb-5">
-          <div>
-            <div className="flex flex-wrap items-center gap-2 mb-2.5">
-              <span className="inline-flex items-center gap-1.5 bg-blue-50 border border-blue-200/80 px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-wider uppercase text-[#0b5cff]">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                Freshly Brewed
-              </span>
-              <span className="inline-flex items-center gap-1 bg-white border border-gray-200/80 px-2.5 py-0.5 rounded-full text-[10px] font-semibold text-slate-600">
-                <svg className="w-3 h-3 text-[#0b5cff]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-                </svg>
-                6–10 min delivery
-              </span>
-              <span className="inline-flex items-center gap-1 bg-emerald-50 border border-emerald-200/80 px-2.5 py-0.5 rounded-full text-[10px] font-bold text-emerald-700">
-                100% Pure Veg
-              </span>
-            </div>
-
-            <div className="flex items-center gap-3">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3.5 mb-4">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
               <div className="w-10 h-10 md:w-11 md:h-11 rounded-2xl bg-[#0b5cff] text-white flex items-center justify-center shadow-[0_6px_18px_rgba(11,92,255,0.22)] shrink-0">
                 <svg className="w-5 h-5 md:w-6 md:h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
                   <path strokeLinecap="round" strokeLinejoin="round" d="M18 8h1a4 4 0 010 8h-1M2 8h16v9a4 4 0 01-4 4H6a4 4 0 01-4-4V8zM6 1v3M10 1v3M14 1v3" />
                 </svg>
               </div>
-              <div>
-                <h2 className="text-2xl md:text-3xl font-black text-[#0f172a] tracking-tight leading-none">
-                  Zippy Cafe
-                </h2>
-                <p className="text-xs md:text-sm text-slate-500 font-medium mt-1">
-                  Specialty coffee, kadak chai, fresh bread & hot snacks
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <h2 className="text-xl md:text-3xl font-black text-[#0f172a] tracking-tight leading-none truncate">
+                    Zippy Cafe
+                  </h2>
+                  <span className="hidden sm:inline-flex items-center gap-1 bg-emerald-50 border border-emerald-200/80 px-2 py-0.5 rounded-full text-[10px] font-bold text-emerald-700 shrink-0">
+                    100% Pure Veg
+                  </span>
+                </div>
+                <p className="text-[11px] md:text-xs text-slate-500 font-semibold mt-1 flex items-center gap-1.5 truncate">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
+                  <span>Freshly Brewed · 6–10 mins · Pure Veg</span>
                 </p>
               </div>
             </div>
+
+            {cafeCartCount > 0 && onOpenCart && (
+              <button
+                type="button"
+                onClick={onOpenCart}
+                className="lg:hidden px-3 py-1.5 rounded-xl bg-[#0b5cff] hover:bg-blue-700 text-white text-[11px] font-bold transition cursor-pointer shrink-0 flex items-center gap-1 tabular-nums shadow-xs"
+              >
+                <span>Bag ({cafeCartCount})</span>
+                <span>· ₹{cafeCartTotal}</span>
+              </button>
+            )}
           </div>
 
-          <div className="bg-white rounded-2xl border border-gray-200/80 p-1.5 flex flex-col sm:flex-row items-stretch sm:items-center gap-1.5 shadow-2xs">
-            <div className="relative flex-1 sm:w-64">
-              <svg className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+          <div className="bg-white rounded-2xl border border-gray-200/80 p-1.5 flex items-center gap-1.5 shadow-2xs">
+            <div className="relative flex-1 lg:w-64 min-w-0">
+              <svg className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
               </svg>
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search chai, coffee, garlic bread..."
-                className="w-full h-10 bg-[#f4f7fc] border border-transparent focus:border-[#0b5cff] focus:bg-white rounded-xl pl-10 pr-8 text-xs font-semibold text-gray-900 placeholder-slate-400 outline-none transition"
+                placeholder="Search chai, coffee, bread..."
+                className="w-full h-9 bg-[#f4f7fc] border border-transparent focus:border-[#0b5cff] focus:bg-white rounded-xl pl-9 pr-7 text-xs font-semibold text-gray-900 placeholder-slate-400 outline-none transition"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-gray-200/80 hover:bg-gray-300 text-gray-600 flex items-center justify-center cursor-pointer transition"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 w-4.5 h-4.5 rounded-full bg-gray-200/80 hover:bg-gray-300 text-gray-600 flex items-center justify-center cursor-pointer transition"
                   aria-label="Clear search"
                 >
-                  <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.6}>
+                  <svg className="w-2.5 h-2.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.8}>
                     <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
                   </svg>
                 </button>
               )}
             </div>
 
-            <div className="flex items-center gap-1.5">
-              <div className="relative flex-1 sm:flex-initial">
-                <button
-                  type="button"
-                  onClick={() => setSortOpen(!sortOpen)}
-                  className={`w-full sm:w-auto h-10 px-3.5 rounded-xl border text-xs font-bold flex items-center justify-between gap-2.5 transition cursor-pointer ${
-                    sortOpen || sortBy !== 'featured'
-                      ? 'bg-blue-50 border-[#0b5cff] text-[#0b5cff]'
-                      : 'bg-[#f4f7fc] border-transparent text-gray-700 hover:bg-gray-100'
-                  }`}
-                >
-                  <span className="flex items-center gap-1.5 truncate">
-                    <svg className="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M3 4h13M3 8h9m-9 4h6m4 0l4-4m0 0l4 4m-4-4v12" />
-                    </svg>
-                    <span>{activeSortLabel}</span>
-                  </span>
-                  <svg className={`w-3.5 h-3.5 shrink-0 transition-transform ${sortOpen ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.4}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
-                  </svg>
-                </button>
+            <div className="relative shrink-0">
+              <button
+                type="button"
+                onClick={() => setSortOpen(!sortOpen)}
+                className={`h-9 px-2.5 sm:px-3 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
+                  sortOpen || sortBy !== 'featured'
+                    ? 'bg-blue-50 border-[#0b5cff] text-[#0b5cff]'
+                    : 'bg-[#f4f7fc] border-transparent text-gray-700 hover:bg-gray-100'
+                }`}
+                aria-label="Sort menu"
+              >
+                <svg className="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M3 4h13M3 8h9m-9 4h6m4 0l4-4m0 0l4 4m-4-4v12" />
+                </svg>
+                <span className="hidden sm:inline">{activeSortLabel}</span>
+                <svg className={`w-3 h-3 shrink-0 transition-transform ${sortOpen ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.4}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+                </svg>
+              </button>
 
-                {sortOpen && (
-                  <>
-                    <div className="fixed inset-0 z-30" onClick={() => setSortOpen(false)} />
-                    <div className="absolute right-0 mt-2 w-48 bg-white rounded-2xl border border-gray-200/90 shadow-[0_14px_34px_rgba(15,23,42,0.14)] p-1.5 z-40">
-                      {SORT_OPTIONS.map((opt) => {
-                        const selected = sortBy === opt.id;
-                        return (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            onClick={() => {
-                              setSortBy(opt.id);
-                              setSortOpen(false);
-                            }}
-                            className={`w-full px-3 py-2 rounded-xl text-left text-xs font-bold flex items-center justify-between transition cursor-pointer ${
-                              selected
-                                ? 'bg-blue-50 text-[#0b5cff]'
-                                : 'text-gray-700 hover:bg-gray-50'
-                            }`}
-                          >
-                            <span>{opt.label}</span>
-                            {selected && (
-                              <svg className="w-3.5 h-3.5 text-[#0b5cff]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.8}>
-                                <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                              </svg>
-                            )}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </>
-                )}
-              </div>
+              {sortOpen && (
+                <>
+                  <div className="fixed inset-0 z-30" onClick={() => setSortOpen(false)} />
+                  <div className="absolute right-0 mt-2 w-48 bg-white rounded-2xl border border-gray-200/90 shadow-[0_14px_34px_rgba(15,23,42,0.14)] p-1.5 z-40">
+                    {SORT_OPTIONS.map((opt) => {
+                      const selected = sortBy === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => {
+                            setSortBy(opt.id);
+                            setSortOpen(false);
+                          }}
+                          className={`w-full px-3 py-2 rounded-xl text-left text-xs font-bold flex items-center justify-between transition cursor-pointer ${
+                            selected ? 'bg-blue-50 text-[#0b5cff]' : 'text-gray-700 hover:bg-gray-50'
+                          }`}
+                        >
+                          <span>{opt.label}</span>
+                          {selected && (
+                            <svg className="w-3.5 h-3.5 text-[#0b5cff]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.8}>
+                              <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                            </svg>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
+            </div>
 
-              <div className="flex items-center bg-[#f4f7fc] p-1 rounded-xl shrink-0 h-10">
-                <button
-                  type="button"
-                  onClick={() => setViewMode('grid')}
-                  className={`w-8 h-8 rounded-lg flex items-center justify-center transition cursor-pointer ${viewMode === 'grid' ? 'bg-white text-[#0b5cff] shadow-2xs' : 'text-slate-400 hover:text-gray-700'}`}
-                  aria-label="Grid view"
-                >
-                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />
-                  </svg>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setViewMode('scroll')}
-                  className={`w-8 h-8 rounded-lg flex items-center justify-center transition cursor-pointer ${viewMode === 'scroll' ? 'bg-white text-[#0b5cff] shadow-2xs' : 'text-slate-400 hover:text-gray-700'}`}
-                  aria-label="Carousel view"
-                >
-                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" />
-                  </svg>
-                </button>
-              </div>
+            <div className="hidden sm:flex items-center bg-[#f4f7fc] p-0.5 rounded-xl shrink-0 h-9">
+              <button
+                type="button"
+                onClick={() => setViewMode('grid')}
+                className={`w-8 h-8 rounded-lg flex items-center justify-center transition cursor-pointer ${viewMode === 'grid' ? 'bg-white text-[#0b5cff] shadow-2xs' : 'text-slate-400 hover:text-gray-700'}`}
+                aria-label="Grid view"
+              >
+                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('scroll')}
+                className={`w-8 h-8 rounded-lg flex items-center justify-center transition cursor-pointer ${viewMode === 'scroll' ? 'bg-white text-[#0b5cff] shadow-2xs' : 'text-slate-400 hover:text-gray-700'}`}
+                aria-label="Carousel view"
+              >
+                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+                </svg>
+              </button>
             </div>
           </div>
         </div>
 
-        <div className="mb-5 rounded-2xl bg-white border border-gray-200/80 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
+        <div className="mb-4 rounded-xl bg-white border border-gray-200/80 px-3 py-2 flex items-center justify-between gap-3 shadow-2xs">
           <div className="flex-1 min-w-0">
-            <div className="flex items-center justify-between text-xs font-bold mb-1.5">
-              <span className="flex items-center gap-2 text-gray-800">
-                <svg className="w-4 h-4 text-[#0b5cff] shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+            <div className="flex items-center justify-between text-[11px] font-bold mb-1">
+              <span className="flex items-center gap-1.5 text-gray-800 truncate">
+                <svg className="w-3.5 h-3.5 text-[#0b5cff] shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
                   <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v13m0-13V6a2 2 0 112 2h-2zm0 0V5.5A2.5 2.5 0 109.5 8H12zm-7 4h14M5 12a2 2 0 110-4h14a2 2 0 110 4M5 12v7a2 2 0 002 2h10a2 2 0 002-2v-7" />
                 </svg>
-                {remainingForFreebie > 0
-                  ? `Add ₹${remainingForFreebie} more from Zippy Cafe for a complimentary Choco-Chip Cookie`
-                  : 'Complimentary Choco-Chip Cookie unlocked with your Cafe order'}
+                <span className="truncate">
+                  {remainingForFreebie > 0
+                    ? `Add ₹${remainingForFreebie} more for a free Choco-Chip Cookie`
+                    : 'Free Choco-Chip Cookie unlocked'}
+                </span>
               </span>
               <span className="text-[#0b5cff] tabular-nums ml-2 shrink-0">{freebieProgress}%</span>
             </div>
-            <div className="w-full h-1.5 bg-gray-100 rounded-full overflow-hidden">
+            <div className="w-full h-1 bg-gray-100 rounded-full overflow-hidden">
               <div
                 className="h-full bg-[#0b5cff] rounded-full transition-all duration-500"
                 style={{ width: `${freebieProgress}%` }}
@@ -4737,7 +4754,7 @@ function ZippyCafeSection({ cart = [], addToCart, removeFromCart, onOpenCart }) 
             <button
               type="button"
               onClick={onOpenCart}
-              className="px-4 py-2 rounded-xl bg-[#0b5cff] hover:bg-blue-700 text-white text-xs font-bold transition cursor-pointer shrink-0 flex items-center justify-center gap-2 tabular-nums"
+              className="hidden lg:flex px-3.5 py-1.5 rounded-lg bg-[#0b5cff] hover:bg-blue-700 text-white text-xs font-bold transition cursor-pointer shrink-0 items-center gap-1.5 tabular-nums"
             >
               <span>Cafe Bag ({cafeCartCount}) · ₹{cafeCartTotal}</span>
               <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
@@ -4747,20 +4764,20 @@ function ZippyCafeSection({ cart = [], addToCart, removeFromCart, onOpenCart }) 
           )}
         </div>
 
-        <div className="mb-6">
-          <div className="flex items-center justify-between mb-3">
-            <h3 className="text-xs sm:text-sm font-extrabold text-[#0f172a] flex items-center gap-2">
+        <div className="mb-4">
+          <div className="flex items-center justify-between mb-2">
+            <h3 className="text-xs font-extrabold text-[#0f172a] flex items-center gap-1.5">
               <span className="w-1.5 h-1.5 rounded-full bg-[#0b5cff]" />
               Coffee, Tea & Bread Combos
             </h3>
-            <span className="text-[11px] font-semibold text-slate-400">One-tap pairing</span>
+            <span className="text-[10px] font-semibold text-slate-400">One-tap pairing</span>
           </div>
 
-          <div className="flex overflow-x-auto sm:grid sm:grid-cols-2 lg:grid-cols-4 gap-3 hide-scroll pb-1 sm:pb-0">
+          <div className="flex overflow-x-auto sm:grid sm:grid-cols-2 lg:grid-cols-4 gap-2.5 hide-scroll pb-0.5">
             {CAFE_COMBOS.map((combo) => (
               <div
                 key={combo.id}
-                className="min-w-[270px] sm:min-w-0 rounded-2xl bg-white border border-gray-200/80 hover:border-[#0b5cff] p-3 flex items-center gap-3 transition shadow-2xs shrink-0"
+                className="min-w-[255px] sm:min-w-0 rounded-2xl bg-white border border-gray-200/80 hover:border-[#0b5cff] p-2.5 flex items-center gap-2.5 transition shadow-2xs shrink-0"
               >
                 <img
                   src={combo.img}
@@ -4769,7 +4786,7 @@ function ZippyCafeSection({ cart = [], addToCart, removeFromCart, onOpenCart }) 
                   onError={(e) => {
                     e.currentTarget.src = 'https://images.unsplash.com/photo-1509440159596-0249088772ff?auto=format&fit=crop&w=300&q=80';
                   }}
-                  className="w-14 h-14 rounded-xl object-cover shrink-0 border border-gray-100"
+                  className="w-12 h-12 rounded-xl object-cover shrink-0 border border-gray-100"
                 />
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-1.5 mb-0.5">
@@ -4778,14 +4795,14 @@ function ZippyCafeSection({ cart = [], addToCart, removeFromCart, onOpenCart }) 
                     </span>
                     <span className="text-[10px] text-gray-400 line-through tabular-nums">₹{combo.mrp}</span>
                   </div>
-                  <p className="text-[13px] font-bold text-[#0f172a] truncate leading-tight">{combo.title}</p>
-                  <p className="text-[11px] text-slate-500 truncate mt-0.5">{combo.subtitle}</p>
+                  <p className="text-[12.5px] font-bold text-[#0f172a] truncate leading-tight">{combo.title}</p>
+                  <p className="text-[10.5px] text-slate-500 truncate mt-0.5">{combo.subtitle}</p>
                 </div>
 
                 <button
                   type="button"
                   onClick={() => handleAddCombo(combo)}
-                  className="px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-[#0b5cff] text-[#0b5cff] hover:text-white border border-blue-200 text-xs font-extrabold transition cursor-pointer shrink-0 tabular-nums"
+                  className="px-2.5 py-1.5 rounded-lg bg-blue-50 hover:bg-[#0b5cff] text-[#0b5cff] hover:text-white border border-blue-200 text-[11px] font-extrabold transition cursor-pointer shrink-0 tabular-nums"
                 >
                   + ₹{combo.price}
                 </button>
@@ -4794,8 +4811,8 @@ function ZippyCafeSection({ cart = [], addToCart, removeFromCart, onOpenCart }) 
           </div>
         </div>
 
-        <div className="space-y-3 mb-5">
-          <div className="flex items-center gap-2 overflow-x-auto hide-scroll pb-0.5">
+        <div className="space-y-2 mb-4">
+          <div className="flex items-center gap-1.5 overflow-x-auto hide-scroll">
             {TABS.map((tab) => {
               const active = activeTab === tab;
               return (
@@ -4803,9 +4820,9 @@ function ZippyCafeSection({ cart = [], addToCart, removeFromCart, onOpenCart }) 
                   key={tab}
                   type="button"
                   onClick={() => setActiveTab(tab)}
-                  className={`whitespace-nowrap px-3.5 py-2 rounded-full text-xs font-bold transition cursor-pointer border shrink-0 ${
+                  className={`whitespace-nowrap px-3 py-1.5 rounded-full text-[11.5px] font-bold transition cursor-pointer border shrink-0 ${
                     active
-                      ? 'bg-[#0b5cff] text-white border-[#0b5cff] shadow-[0_4px_12px_rgba(11,92,255,0.22)]'
+                      ? 'bg-[#0b5cff] text-white border-[#0b5cff] shadow-[0_3px_10px_rgba(11,92,255,0.2)]'
                       : 'bg-white text-slate-600 border-gray-200/90 hover:border-[#0b5cff] hover:text-[#0b5cff]'
                   }`}
                 >
@@ -4816,7 +4833,7 @@ function ZippyCafeSection({ cart = [], addToCart, removeFromCart, onOpenCart }) 
           </div>
 
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 overflow-x-auto hide-scroll">
+            <div className="flex items-center gap-1.5 overflow-x-auto hide-scroll">
               {QUICK_FILTERS.map((qf) => {
                 const active = quickFilter === qf.id;
                 return (
@@ -4824,10 +4841,10 @@ function ZippyCafeSection({ cart = [], addToCart, removeFromCart, onOpenCart }) 
                     key={qf.id}
                     type="button"
                     onClick={() => setQuickFilter(active ? 'NONE' : qf.id)}
-                    className={`whitespace-nowrap px-3 py-1.5 rounded-lg text-[11px] font-bold border transition cursor-pointer shrink-0 ${
+                    className={`whitespace-nowrap px-2.5 py-1 rounded-lg text-[10.5px] font-bold border transition cursor-pointer shrink-0 ${
                       active
                         ? 'bg-[#0f172a] border-[#0f172a] text-white'
-                        : 'bg-white border-gray-200/90 text-slate-600 hover:border-gray-300'
+                        : 'bg-white/80 border-gray-200/80 text-slate-600 hover:border-gray-300'
                     }`}
                   >
                     {qf.label}
@@ -4836,20 +4853,15 @@ function ZippyCafeSection({ cart = [], addToCart, removeFromCart, onOpenCart }) 
               })}
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
-              <span className="hidden sm:inline text-[11px] font-semibold text-slate-400 tabular-nums">
-                {visibleItems.length} {visibleItems.length === 1 ? 'item' : 'items'}
-              </span>
-              {hasFiltersActive && (
-                <button
-                  type="button"
-                  onClick={resetAllFilters}
-                  className="text-[11px] font-bold text-rose-600 hover:text-rose-700 px-2 py-1 cursor-pointer"
-                >
-                  Reset
-                </button>
-              )}
-            </div>
+            {hasFiltersActive && (
+              <button
+                type="button"
+                onClick={resetAllFilters}
+                className="text-[11px] font-bold text-rose-600 hover:text-rose-700 px-1.5 py-0.5 cursor-pointer shrink-0"
+              >
+                Reset
+              </button>
+            )}
           </div>
         </div>
 
@@ -4869,8 +4881,8 @@ function ZippyCafeSection({ cart = [], addToCart, removeFromCart, onOpenCart }) 
           <div
             className={
               viewMode === 'scroll'
-                ? 'flex overflow-x-auto snap-x hide-scroll gap-3.5 pb-3'
-                : 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-3.5 pb-2'
+                ? 'flex overflow-x-auto snap-x hide-scroll gap-3 pb-3'
+                : 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-3 pb-2'
             }
           >
             {visibleItems.map((item) => {
@@ -4883,7 +4895,7 @@ function ZippyCafeSection({ cart = [], addToCart, removeFromCart, onOpenCart }) 
                 <div
                   key={cafeId}
                   className={`${
-                    viewMode === 'scroll' ? 'min-w-[180px] w-[180px] md:min-w-[205px] md:w-[205px] snap-start shrink-0' : 'w-full'
+                    viewMode === 'scroll' ? 'min-w-[175px] w-[175px] md:min-w-[205px] md:w-[205px] snap-start shrink-0' : 'w-full'
                   } bg-white rounded-2xl border border-gray-200/80 hover:border-[#0b5cff] hover:shadow-[0_10px_24px_-10px_rgba(15,23,42,0.12)] transition-all duration-200 group flex flex-col overflow-hidden`}
                 >
                   <div
@@ -4939,7 +4951,7 @@ function ZippyCafeSection({ cart = [], addToCart, removeFromCart, onOpenCart }) 
                     </div>
                   </div>
 
-                  <div className="p-3 flex-1 flex flex-col justify-between">
+                  <div className="p-2.5 sm:p-3 flex-1 flex flex-col justify-between">
                     <div>
                       <h4 className="text-[13px] font-bold text-[#0f172a] truncate leading-snug">
                         {item.n}
@@ -4959,7 +4971,7 @@ function ZippyCafeSection({ cart = [], addToCart, removeFromCart, onOpenCart }) 
                       </div>
                     </div>
 
-                    <div className="flex justify-between items-center mt-2.5 pt-2.5 border-t border-gray-100">
+                    <div className="flex justify-between items-center mt-2.5 pt-2 border-t border-gray-100">
                       <div className="flex flex-col tabular-nums leading-none">
                         <span className="font-extrabold text-[14px] text-[#0f172a]">₹{item.p}</span>
                         <span className="text-[10px] font-medium text-slate-400 line-through mt-0.5">₹{item.mrp}</span>
@@ -5012,14 +5024,16 @@ function ZippyCafeSection({ cart = [], addToCart, removeFromCart, onOpenCart }) 
 
       {customizingItem && (
         <div
-          className="fixed inset-0 z-[9999] bg-slate-950/55 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+          className="fixed inset-0 z-[99999] bg-slate-950/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-hidden"
+          role="dialog"
+          aria-modal="true"
           onClick={() => setCustomizingItem(null)}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full sm:max-w-md bg-white border border-gray-200 rounded-t-3xl sm:rounded-3xl overflow-hidden shadow-2xl text-[#0f172a]"
+            className="w-full sm:max-w-md max-h-[88dvh] flex flex-col bg-white border border-gray-200 rounded-t-3xl sm:rounded-3xl overflow-hidden shadow-2xl text-[#0f172a]"
           >
-            <div className="p-4 border-b border-gray-100 flex items-center justify-between gap-3">
+            <div className="p-4 border-b border-gray-100 flex items-center justify-between gap-3 shrink-0">
               <div className="flex items-center gap-3 min-w-0">
                 <img
                   src={customizingItem.i}
@@ -5042,6 +5056,7 @@ function ZippyCafeSection({ cart = [], addToCart, removeFromCart, onOpenCart }) 
                 type="button"
                 onClick={() => setCustomizingItem(null)}
                 className="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center text-gray-600 cursor-pointer shrink-0"
+                aria-label="Close customiser"
               >
                 <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
                   <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
@@ -5049,7 +5064,7 @@ function ZippyCafeSection({ cart = [], addToCart, removeFromCart, onOpenCart }) 
               </button>
             </div>
 
-            <div className="p-4 space-y-4 max-h-[65dvh] overflow-y-auto">
+            <div className="p-4 space-y-4 overflow-y-auto overscroll-contain flex-1">
               <div>
                 <p className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Portion Size</p>
                 <div className="grid grid-cols-2 gap-2">
@@ -5148,11 +5163,11 @@ function ZippyCafeSection({ cart = [], addToCart, removeFromCart, onOpenCart }) 
               </div>
             </div>
 
-            <div className="p-4 border-t border-gray-100 bg-[#f8fafc]">
+            <div className="px-4 pt-3 pb-24 sm:pb-4 border-t border-gray-100 bg-[#f8fafc] shrink-0">
               <button
                 type="button"
                 onClick={handleConfirmCustomAdd}
-                className="w-full py-3 rounded-xl bg-[#0b5cff] hover:bg-blue-700 text-white text-sm font-bold transition cursor-pointer flex items-center justify-between px-4 tabular-nums"
+                className="w-full py-3 rounded-xl bg-[#0b5cff] hover:bg-blue-700 text-white text-sm font-bold transition cursor-pointer flex items-center justify-between px-4 tabular-nums shadow-[0_8px_20px_rgba(11,92,255,0.25)]"
               >
                 <span>Add Customised Item</span>
                 <span>₹{customizingItem.p + getCustomExtraPrice()}</span>
