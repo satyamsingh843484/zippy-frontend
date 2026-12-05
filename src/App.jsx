@@ -4102,6 +4102,133 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
   const [winAmount, setWinAmount] = useState(0);
   const [discount, setDiscount] = useState(0);
 
+  const [deliveryNote, setDeliveryNote] = useState('');
+  const [noBag, setNoBag] = useState(false);
+  const [showBillDetails, setShowBillDetails] = useState(true);
+
+  const [tipAmount, setTipAmount] = useState(0);
+  const [isCustomTip, setIsCustomTip] = useState(false);
+  const [customTipInput, setCustomTipInput] = useState('');
+
+  const [couponInput, setCouponInput] = useState('');
+  const [appliedCoupon, setAppliedCoupon] = useState(null);
+  const [couponError, setCouponError] = useState('');
+  const [showAllCoupons, setShowAllCoupons] = useState(false);
+
+  const [showGstinForm, setShowGstinForm] = useState(false);
+  const [gstinInput, setGstinInput] = useState('');
+  const [businessNameInput, setBusinessNameInput] = useState('');
+  const [savedGstin, setSavedGstin] = useState(null);
+  const [gstinError, setGstinError] = useState('');
+
+  const [upsellProducts, setUpsellProducts] = useState([]);
+
+  const AVAILABLE_COUPONS = [
+    {
+      code: 'ZIPPY15',
+      title: 'Flat ₹15 OFF',
+      desc: 'Valid on orders above ₹99',
+      minOrder: 99,
+      type: 'FLAT',
+      value: 15,
+    },
+    {
+      code: 'SAVE10',
+      title: '10% OFF up to ₹40',
+      desc: 'Valid on orders above ₹199',
+      minOrder: 199,
+      type: 'PERCENT',
+      value: 10,
+      maxDiscount: 40,
+    },
+    {
+      code: 'FREEDEL',
+      title: 'Free Delivery',
+      desc: 'Zero delivery fee on this order',
+      minOrder: 1,
+      type: 'FREE_DELIVERY',
+      value: 2,
+    },
+  ];
+
+  const TIP_OPTIONS = [
+    { amount: 10, label: '₹10', tag: null },
+    { amount: 20, label: '₹20', tag: 'Most tipped' },
+    { amount: 30, label: '₹30', tag: null },
+    { amount: 50, label: '₹50', tag: null },
+  ];
+
+  const DELIVERY_INSTRUCTIONS = [
+    {
+      id: 'door',
+      label: 'Leave at door',
+      icon: (
+        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
+        </svg>
+      ),
+    },
+    {
+      id: 'call',
+      label: 'Avoid calling',
+      icon: (
+        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M16 8l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2M5 3a2 2 0 00-2 2v1c0 8.284 6.716 15 15 15h1a2 2 0 002-2v-3.28a1 1 0 00-.684-.948l-4.493-1.498a1 1 0 00-1.21.502l-1.13 2.257a11.042 11.042 0 01-5.516-5.517l2.257-1.128a1 1 0 00.502-1.21L9.228 3.683A1 1 0 008.279 3H5z" />
+        </svg>
+      ),
+    },
+    {
+      id: 'bell',
+      label: "Don't ring bell",
+      icon: (
+        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+        </svg>
+      ),
+    },
+    {
+      id: 'guard',
+      label: 'Leave with guard',
+      icon: (
+        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+        </svg>
+      ),
+    },
+  ];
+
+  useEffect(() => {
+    const prevBodyOverflow = document.body.style.overflow;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    document.body.style.overflow = 'hidden';
+    document.documentElement.style.overflow = 'hidden';
+
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') setIsCartOpen(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      document.body.style.overflow = prevBodyOverflow;
+      document.documentElement.style.overflow = prevHtmlOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [setIsCartOpen]);
+
+  useEffect(() => {
+    let active = true;
+    fetch(`${API_URL}/products/all`)
+      .then((res) => (res.ok ? res.json() : []))
+      .then((data) => {
+        if (!active || !Array.isArray(data)) return;
+        setUpsellProducts(data.slice(0, 12));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
   useEffect(() => {
     if (!scratched) {
       const maxWin = Math.min(50, Math.floor(inrTotal));
@@ -4110,14 +4237,112 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
     }
   }, [scratched]);
 
+  useEffect(() => {
+    if (appliedCoupon && inrTotal < appliedCoupon.minOrder) {
+      setAppliedCoupon(null);
+      setCouponError(`Minimum order of ₹${appliedCoupon.minOrder} required for ${appliedCoupon.code}`);
+    }
+  }, [inrTotal, appliedCoupon]);
+
   const handleScratch = () => {
     setScratched(true);
     setDiscount(winAmount);
   };
 
+  const applyCouponByCode = (rawCode) => {
+    const code = String(rawCode || '').trim().toUpperCase();
+    if (!code) {
+      setCouponError('Enter a coupon code');
+      return;
+    }
+    const found = AVAILABLE_COUPONS.find((c) => c.code === code);
+    if (!found) {
+      setCouponError('Invalid coupon code');
+      return;
+    }
+    if (inrTotal < found.minOrder) {
+      setCouponError(`Add items worth ₹${(found.minOrder - inrTotal).toFixed(0)} more to use ${found.code}`);
+      return;
+    }
+    setAppliedCoupon(found);
+    setCouponInput(found.code);
+    setCouponError('');
+    setShowAllCoupons(false);
+  };
+
+  const removeCoupon = () => {
+    setAppliedCoupon(null);
+    setCouponInput('');
+    setCouponError('');
+  };
+
+  const handleSelectTip = (amount) => {
+    setIsCustomTip(false);
+    setCustomTipInput('');
+    setTipAmount((prev) => (prev === amount ? 0 : amount));
+  };
+
+  const handleApplyCustomTip = () => {
+    const parsed = parseInt(customTipInput, 10);
+    if (!isNaN(parsed) && parsed > 0 && parsed <= 500) {
+      setTipAmount(parsed);
+      setIsCustomTip(false);
+    } else {
+      setTipAmount(0);
+      setCustomTipInput('');
+      setIsCustomTip(false);
+    }
+  };
+
+  const handleSaveGstin = () => {
+    const clean = gstinInput.trim().toUpperCase();
+    const gstRegex = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
+    if (!gstRegex.test(clean)) {
+      setGstinError('Enter a valid 15-character GSTIN (e.g. 10ABCDE1234F1Z5)');
+      return;
+    }
+    setSavedGstin({
+      number: clean,
+      businessName: businessNameInput.trim() || 'Registered Business',
+    });
+    setGstinError('');
+    setShowGstinForm(false);
+  };
+
+  const handleRemoveGstin = () => {
+    setSavedGstin(null);
+    setGstinInput('');
+    setBusinessNameInput('');
+    setGstinError('');
+  };
+
   const actualDiscount = scratched ? Math.min(discount, inrTotal) : 0;
+
+  let couponDiscount = 0;
+  if (appliedCoupon && inrTotal >= appliedCoupon.minOrder) {
+    if (appliedCoupon.type === 'FLAT') {
+      couponDiscount = appliedCoupon.value;
+    } else if (appliedCoupon.type === 'PERCENT') {
+      couponDiscount = Math.min(
+        Math.round((inrTotal * appliedCoupon.value) / 100),
+        appliedCoupon.maxDiscount
+      );
+    }
+  }
+  const cappedCouponDiscount = Math.min(couponDiscount, Math.max(0, inrTotal - actualDiscount));
+
   const deliveryFee = 2;
-  const finalAmount = parseFloat((inrTotal - actualDiscount + deliveryFee).toFixed(2));
+  const effectiveDeliveryFee = appliedCoupon?.type === 'FREE_DELIVERY' ? 0 : deliveryFee;
+  const deliverySavings = deliveryFee - effectiveDeliveryFee;
+
+  const finalAmount = parseFloat(
+    Math.max(0, inrTotal - actualDiscount - cappedCouponDiscount + effectiveDeliveryFee + tipAmount).toFixed(2)
+  );
+  const totalSavings = (Number(saved) + Number(actualDiscount) + Number(cappedCouponDiscount) + Number(deliverySavings)).toFixed(0);
+  const mrpTotal = (inrTotal * 1.15).toFixed(0);
+
+  const cartIds = new Set(cart.map((c) => c._id || c.id));
+  const suggestedItems = upsellProducts.filter((p) => !cartIds.has(p._id || p.id)).slice(0, 6);
 
   const handleCheckout = async () => {
     if (!user) { setIsCartOpen(false); setIsAuthOpen(true); return; }
@@ -4141,7 +4366,7 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
         amount: orderData.amount,
         currency: orderData.currency,
         name: "Zippy Groceries",
-        description: `Order total after ₹${actualDiscount} Scratch Discount`,
+        description: `Order total after ₹${actualDiscount + cappedCouponDiscount} Discount`,
         image: "https://images.unsplash.com/photo-1542838132-92c53300491e?w=100",
         order_id: orderData.id,
         handler: async function (response) {
@@ -4183,215 +4408,668 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
   };
 
   return (
-    <div className="fixed inset-0 z-[80] flex justify-end bg-[#0f172a]/50 backdrop-blur-sm transition-opacity">
-      <div className="absolute inset-0" onClick={() => setIsCartOpen(false)}></div>
+    <div
+      className="fixed inset-0 z-[9999] flex justify-end bg-slate-950/60 backdrop-blur-sm overflow-hidden"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Checkout Cart"
+    >
+      <div
+        className="hidden sm:block flex-1 h-full cursor-pointer"
+        onClick={() => setIsCartOpen(false)}
+      />
 
-      <div className="w-full max-w-[440px] bg-[#f4f7fc] h-full shadow-[-24px_0_60px_rgba(15,23,42,0.18)] flex flex-col animate-fade-in-up relative z-10">
-        <div className="bg-white px-5 py-4 flex items-center justify-between border-b border-gray-200/80 sticky top-0 z-20">
-          <div className="flex items-center gap-3.5">
+      <div className="w-full sm:w-[440px] h-[100dvh] bg-[#f4f6fb] sm:border-l sm:border-gray-200/80 shadow-[-16px_0_48px_rgba(15,23,42,0.22)] flex flex-col relative z-10 overflow-hidden font-sans">
+        <div className="bg-white px-4 h-14 flex items-center justify-between border-b border-gray-200/80 shrink-0">
+          <div className="flex items-center gap-3">
             <button
+              type="button"
               onClick={() => setIsCartOpen(false)}
-              className="w-10 h-10 bg-gray-50 hover:bg-gray-100 border border-gray-200/80 rounded-full flex items-center justify-center text-gray-600 hover:text-gray-900 transition cursor-pointer"
+              className="w-9 h-9 -ml-1 rounded-full bg-gray-50 hover:bg-gray-100 border border-gray-200/70 flex items-center justify-center text-gray-800 transition cursor-pointer"
+              aria-label="Close cart"
             >
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.4}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
               </svg>
             </button>
             <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-lg font-extrabold text-[#0f172a] tracking-tight leading-none">My Cart</h2>
-                {totalItems > 0 && (
-                  <span className="bg-blue-50 text-[#0b5cff] border border-blue-100 text-[11px] font-bold px-2 py-0.5 rounded-full">
-                    {totalItems} {totalItems === 1 ? 'item' : 'items'}
-                  </span>
-                )}
-              </div>
-              <p className="text-[11px] font-semibold text-emerald-600 flex items-center gap-1 mt-1">
-                <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
-                </svg>
-                Express 10-min delivery
-              </p>
+              <h2 className="text-[15px] font-bold text-gray-900 leading-tight">Checkout</h2>
+              {totalItems > 0 && (
+                <p className="text-[11px] font-medium text-gray-500">
+                  {totalItems} {totalItems === 1 ? 'item' : 'items'} · ₹{finalAmount}
+                </p>
+              )}
             </div>
           </div>
+
+          {cart.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setIsCartOpen(false)}
+              className="text-[12px] font-semibold text-[#0b5cff] hover:text-blue-700 cursor-pointer flex items-center gap-1 bg-blue-50/80 px-2.5 py-1.5 rounded-lg transition"
+            >
+              <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.4}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
+              </svg>
+              Add more
+            </button>
+          )}
         </div>
 
-        <div className="flex-1 overflow-y-auto pb-36 hide-scroll px-4">
+        {cart.length > 0 && (
+          <div className="bg-[#eef4ff] border-b border-blue-100 px-4 py-2 flex items-center justify-between shrink-0">
+            <div className="flex items-center gap-2 text-[12px] font-semibold text-[#0b5cff]">
+              <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              <span>Total savings on this order</span>
+            </div>
+            <span className="text-[12px] font-bold text-[#0b5cff] tabular-nums">₹{totalSavings}</span>
+          </div>
+        )}
+
+        <div className="flex-1 overflow-y-auto overscroll-contain hide-scroll px-3.5 pt-3.5 pb-8">
           {cart.length === 0 ? (
             <div className="flex flex-col items-center justify-center h-full text-center px-6">
-              <div className="w-24 h-24 bg-white rounded-3xl flex items-center justify-center mb-5 shadow-sm border border-gray-200/80 text-[#0b5cff]">
-                <svg className="w-11 h-11" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.7}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" />
+              <div className="w-20 h-20 bg-white rounded-2xl flex items-center justify-center mb-4 border border-gray-200/80 text-gray-400 shadow-2xs">
+                <svg className="w-9 h-9" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
                 </svg>
               </div>
-              <p className="font-extrabold text-lg text-[#0f172a] tracking-tight">Your cart is empty</p>
-              <p className="text-xs font-medium text-slate-400 mt-1 max-w-[240px]">
-                Add fresh essentials to your bag and get them delivered in minutes.
+              <p className="font-bold text-[15px] text-gray-900">Your cart is empty</p>
+              <p className="text-[12px] text-gray-500 mt-1 max-w-[220px]">
+                Add items from the store to get them delivered in 10 minutes.
               </p>
               <button
+                type="button"
                 onClick={() => setIsCartOpen(false)}
-                className="mt-6 px-6 py-2.5 rounded-xl bg-[#0b5cff] hover:bg-blue-700 text-white text-xs font-bold shadow-sm transition cursor-pointer"
+                className="mt-5 px-5 py-2.5 rounded-xl bg-[#0b5cff] hover:bg-blue-700 text-white text-[13px] font-semibold transition cursor-pointer"
               >
-                Start Shopping
+                Browse Store
               </button>
             </div>
           ) : (
-            <div className="py-4 space-y-4">
-              <div className="bg-emerald-50/90 text-emerald-700 text-xs font-bold px-4 py-3 rounded-2xl border border-emerald-200/80 flex items-center justify-between">
-                <span className="flex items-center gap-2">
-                  <span className="w-6 h-6 rounded-lg bg-emerald-500 text-white flex items-center justify-center shrink-0">
-                    <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+            <div className="space-y-3">
+              <div className="bg-white rounded-2xl border border-gray-200/70 overflow-hidden shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+                <div className="px-3.5 py-3 border-b border-gray-100 flex items-center gap-3">
+                  <div className="w-9 h-9 rounded-xl bg-[#f4f6fb] text-[#0b5cff] flex items-center justify-center shrink-0">
+                    <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
                     </svg>
-                  </span>
-                  Total savings on this order
-                </span>
-                <span className="font-extrabold text-emerald-800">₹{saved}</span>
-              </div>
+                  </div>
+                  <div>
+                    <p className="text-[13px] font-bold text-gray-900 leading-tight">Delivery in 10 minutes</p>
+                    <p className="text-[11px] text-gray-500 mt-0.5">
+                      Shipment of {totalItems} {totalItems === 1 ? 'item' : 'items'}
+                    </p>
+                  </div>
+                </div>
 
-              <div className="bg-white rounded-3xl shadow-xs border border-gray-200/80 overflow-hidden">
-                {cart.map((item, index) => (
-                  <div
-                    key={item._id || item.id || index}
-                    className={`p-3.5 flex gap-3.5 items-center ${index !== cart.length - 1 ? 'border-b border-gray-100' : ''}`}
+                <div className="divide-y divide-gray-100">
+                  {cart.map((item, index) => (
+                    <div key={item._id || item.id || index} className="px-3.5 py-3 flex items-center gap-3">
+                      <div className={`w-14 h-14 bg-[#f8f9fb] rounded-xl flex items-center justify-center border border-gray-100 shrink-0 ${item.category === 'Cafe' ? 'p-0 overflow-hidden' : 'p-1.5'}`}>
+                        <img
+                          src={getImgSrc(item.imagePath)}
+                          className={`w-full h-full ${item.category === 'Cafe' ? 'object-cover' : 'object-contain mix-blend-multiply'}`}
+                          alt={item.title}
+                        />
+                      </div>
+
+                      <div className="flex-1 min-w-0">
+                        <h5 className="text-[13px] font-semibold text-gray-900 leading-snug line-clamp-2">{item.title}</h5>
+                        <p className="text-[11px] text-gray-400 mt-0.5">1 unit</p>
+                      </div>
+
+                      <div className="flex flex-col items-end gap-1.5 shrink-0">
+                        <div className="flex items-center bg-[#0b5cff] text-white rounded-lg h-7 px-0.5">
+                          <button
+                            type="button"
+                            onClick={() => removeFromCart(item._id || item.id || item.title)}
+                            className="w-6 h-full flex items-center justify-center hover:bg-white/15 rounded cursor-pointer"
+                          >
+                            <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.8}>
+                              <path strokeLinecap="round" strokeLinejoin="round" d="M20 12H4" />
+                            </svg>
+                          </button>
+                          <span className="w-5 text-center text-[12px] font-bold tabular-nums">{item.quantity}</span>
+                          <button
+                            type="button"
+                            onClick={() => addToCart(item)}
+                            className="w-6 h-full flex items-center justify-center hover:bg-white/15 rounded cursor-pointer"
+                          >
+                            <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.8}>
+                              <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
+                            </svg>
+                          </button>
+                        </div>
+
+                        <div className="flex items-baseline gap-1 tabular-nums">
+                          <span className="text-[11px] text-gray-400 line-through">₹{(item.price * 1.15 * item.quantity).toFixed(0)}</span>
+                          <span className="text-[13px] font-bold text-gray-900">₹{(item.price * item.quantity).toFixed(0)}</span>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="px-3.5 py-2.5 bg-[#f8faff] border-t border-gray-100 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <svg className="w-4 h-4 text-gray-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
+                    </svg>
+                    <span className="text-[12px] font-semibold text-gray-700 truncate">Forgot something?</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsCartOpen(false)}
+                    className="px-3 py-1.5 rounded-lg bg-white hover:bg-blue-50 text-[#0b5cff] border border-blue-200 text-[11px] font-bold transition cursor-pointer shrink-0 flex items-center gap-1"
                   >
-                    <div className={`w-16 h-16 bg-[#f8fafc] rounded-2xl flex items-center justify-center border border-gray-100 shrink-0 ${item.category === 'Cafe' ? 'p-0 overflow-hidden' : 'p-2'}`}>
-                      <img
-                        src={getImgSrc(item.imagePath)}
-                        className={`w-full h-full ${item.category === 'Cafe' ? 'object-cover' : 'object-contain mix-blend-multiply'}`}
-                        alt={item.title}
-                      />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <h5 className="text-sm font-bold text-[#0f172a] line-clamp-1">{item.title}</h5>
-                      <p className="text-[11px] font-medium text-slate-400 mt-0.5">{item.category || 'Zippy Store'}</p>
-                      <div className="flex items-baseline gap-1.5 mt-1">
-                        <span className="text-sm font-extrabold text-[#0f172a]">₹{item.price}</span>
-                        <span className="text-[11px] text-slate-400 line-through font-medium">₹{(item.price * 1.15).toFixed(0)}</span>
-                      </div>
-                    </div>
-                    <div className="flex items-center bg-blue-50 border border-blue-200/80 rounded-xl text-[#0b5cff] font-bold h-9 overflow-hidden shrink-0">
-                      <button
-                        onClick={() => removeFromCart(item._id || item.id || item.title)}
-                        className="w-8 h-full flex items-center justify-center hover:bg-blue-100 transition cursor-pointer"
-                      >
-                        <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.8}>
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M20 12H4" />
-                        </svg>
-                      </button>
-                      <span className="w-6 text-center text-xs font-extrabold">{item.quantity}</span>
-                      <button
-                        onClick={() => addToCart(item)}
-                        className="w-8 h-full flex items-center justify-center hover:bg-blue-100 transition cursor-pointer"
-                      >
-                        <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.8}>
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
-                        </svg>
-                      </button>
-                    </div>
-                  </div>
-                ))}
+                    <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.6}>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
+                    </svg>
+                    Add more
+                  </button>
+                </div>
               </div>
 
-              <div className="relative rounded-3xl p-[1.5px] bg-gradient-to-br from-[#0b5cff] via-indigo-500 to-slate-900 shadow-[0_14px_34px_-12px_rgba(11,92,255,0.35)] overflow-hidden">
-                <div className="relative bg-gradient-to-br from-[#0f172a] via-[#172554] to-[#0f172a] rounded-[22.5px] p-4 overflow-hidden">
-                  <div className="absolute -top-12 -right-12 w-36 h-36 bg-[#0b5cff]/30 rounded-full blur-2xl pointer-events-none"></div>
-                  <div className="absolute -bottom-10 -left-10 w-28 h-28 bg-cyan-400/15 rounded-full blur-2xl pointer-events-none"></div>
-
-                  <div className="relative z-10 flex items-center justify-between mb-3">
-                    <div className="flex items-center gap-2">
-                      <span className="w-7 h-7 rounded-xl bg-white/10 border border-white/15 text-blue-300 flex items-center justify-center">
-                        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v13m0-13V6a2 2 0 112 2h-2zm0 0V5.5A2.5 2.5 0 109.5 8H12zm-7 4h14M5 12a2 2 0 110-4h14a2 2 0 110 4M5 12v7a2 2 0 002 2h10a2 2 0 002-2v-7" />
-                        </svg>
-                      </span>
-                      <div>
-                        <h4 className="font-bold text-white text-xs tracking-wide">Zippy Reward Card</h4>
-                        <p className="text-[10px] font-medium text-blue-200/75">Instant order cashback up to ₹50</p>
-                      </div>
-                    </div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-white/10 text-blue-200 border border-white/10">
-                      {scratched ? 'Unlocked' : '1 Ready'}
-                    </span>
+              {suggestedItems.length > 0 && (
+                <div className="bg-white rounded-2xl border border-gray-200/70 p-3.5 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+                  <div className="flex items-center justify-between mb-2.5">
+                    <h4 className="text-[13px] font-bold text-gray-900">Before you checkout</h4>
+                    <span className="text-[11px] font-medium text-gray-400">Quick add</span>
                   </div>
-
-                  {!scratched ? (
-                    <button
-                      type="button"
-                      onClick={handleScratch}
-                      className="w-full h-16 rounded-2xl bg-gradient-to-r from-slate-200 via-white to-slate-200 hover:from-blue-50 hover:via-white hover:to-blue-50 border border-white/60 shadow-inner flex items-center justify-between px-4 cursor-pointer active:scale-[0.98] transition-all relative overflow-hidden group"
-                    >
-                      <div className="flex items-center gap-3 z-10">
-                        <span className="w-9 h-9 rounded-xl bg-[#0b5cff] text-white flex items-center justify-center shadow-sm group-hover:scale-105 transition-transform">
-                          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.3}>
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" />
-                          </svg>
-                        </span>
-                        <div className="text-left">
-                          <span className="text-xs font-extrabold text-[#0f172a] block tracking-tight">Tap to Scratch & Reveal</span>
-                          <span className="text-[10px] font-semibold text-slate-500">Guaranteed instant discount</span>
-                        </div>
-                      </div>
-                      <span className="w-7 h-7 rounded-full bg-slate-900/10 text-[#0f172a] flex items-center justify-center z-10 group-hover:bg-[#0b5cff] group-hover:text-white transition">
-                        <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
-                        </svg>
-                      </span>
-                    </button>
-                  ) : (
-                    <div className="w-full h-16 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 border border-emerald-300/40 shadow-md flex items-center justify-between px-4 text-white animate-pop-in relative overflow-hidden">
-                      <div className="flex items-center gap-3 z-10">
-                        <span className="w-9 h-9 rounded-xl bg-white/20 backdrop-blur-sm flex items-center justify-center">
-                          <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-                          </svg>
-                        </span>
+                  <div className="flex gap-2.5 overflow-x-auto hide-scroll pb-1">
+                    {suggestedItems.map((prod) => (
+                      <div
+                        key={prod._id || prod.id}
+                        className="w-[116px] shrink-0 rounded-xl border border-gray-200/80 p-2 flex flex-col justify-between bg-[#fafbfe]"
+                      >
                         <div>
-                          <span className="text-sm font-extrabold block leading-tight">You Won ₹{winAmount} Off</span>
-                          <span className="text-[10px] font-semibold text-emerald-100">Automatically applied to bill</span>
+                          <div className="h-16 w-full bg-white rounded-lg p-1.5 flex items-center justify-center mb-1.5 border border-gray-100">
+                            <img
+                              src={getImgSrc(prod.imagePath)}
+                              alt={prod.title}
+                              loading="lazy"
+                              className="max-h-full max-w-full object-contain mix-blend-multiply"
+                            />
+                          </div>
+                          <p className="text-[11px] font-semibold text-gray-800 line-clamp-2 leading-tight min-h-[28px]">
+                            {prod.title}
+                          </p>
+                        </div>
+                        <div className="mt-2 flex items-center justify-between gap-1">
+                          <span className="text-[12px] font-bold text-gray-900 tabular-nums">₹{Number(prod.price || 0).toFixed(0)}</span>
+                          <button
+                            type="button"
+                            onClick={() => addToCart(prod)}
+                            className="px-2 py-1 rounded-md bg-white hover:bg-[#0b5cff] text-[#0b5cff] hover:text-white border border-blue-200 text-[10px] font-bold transition cursor-pointer"
+                          >
+                            ADD
+                          </button>
                         </div>
                       </div>
-                      <span className="text-[10px] font-extrabold uppercase tracking-wider bg-white text-emerald-700 px-2.5 py-1 rounded-lg z-10">
-                        Applied
-                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="bg-white rounded-2xl border border-gray-200/70 overflow-hidden shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+                <div className="px-3.5 py-3 border-b border-gray-100 flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <div className="w-7 h-7 rounded-lg bg-blue-50 text-[#0b5cff] flex items-center justify-center">
+                      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z" />
+                      </svg>
+                    </div>
+                    <div>
+                      <h4 className="text-[13px] font-bold text-gray-900 leading-none">Savings Corner</h4>
+                      <p className="text-[11px] text-gray-500 mt-0.5">Apply coupons & save extra</p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowAllCoupons(!showAllCoupons)}
+                    className="text-[11px] font-bold text-[#0b5cff] hover:text-blue-700 cursor-pointer flex items-center gap-0.5"
+                  >
+                    {showAllCoupons ? 'Hide' : 'View all'}
+                    <svg className={`w-3.5 h-3.5 transition-transform ${showAllCoupons ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.4}>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+                    </svg>
+                  </button>
+                </div>
+
+                <div className="p-3.5 space-y-2.5">
+                  {appliedCoupon ? (
+                    <div className="rounded-xl bg-emerald-50/80 border border-emerald-200 px-3 py-2.5 flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="w-7 h-7 rounded-full bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                          <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.6}>
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                          </svg>
+                        </span>
+                        <div className="min-w-0">
+                          <p className="text-[12px] font-bold text-emerald-900 truncate">
+                            {appliedCoupon.code} applied
+                          </p>
+                          <p className="text-[11px] text-emerald-700 truncate">
+                            {appliedCoupon.type === 'FREE_DELIVERY'
+                              ? 'Free delivery unlocked'
+                              : `You saved ₹${cappedCouponDiscount} with this code`}
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={removeCoupon}
+                        className="text-[11px] font-bold text-red-600 hover:text-red-700 px-2 py-1 cursor-pointer shrink-0"
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        value={couponInput}
+                        onChange={(e) => {
+                          setCouponInput(e.target.value.toUpperCase());
+                          setCouponError('');
+                        }}
+                        placeholder="Enter coupon code (e.g. ZIPPY15)"
+                        className="flex-1 h-9 bg-[#f4f6fb] border border-gray-200 focus:border-[#0b5cff] focus:bg-white rounded-xl px-3 text-[12px] font-semibold text-gray-900 uppercase outline-none placeholder:normal-case placeholder:text-gray-400"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => applyCouponByCode(couponInput)}
+                        className="px-4 h-9 rounded-xl bg-[#0f172a] hover:bg-black text-white text-[12px] font-bold transition cursor-pointer shrink-0"
+                      >
+                        Apply
+                      </button>
+                    </div>
+                  )}
+
+                  {couponError && (
+                    <p className="text-[11px] font-semibold text-red-600">{couponError}</p>
+                  )}
+
+                  {showAllCoupons && (
+                    <div className="space-y-2 pt-1">
+                      {AVAILABLE_COUPONS.map((c) => {
+                        const isApplied = appliedCoupon?.code === c.code;
+                        const eligible = inrTotal >= c.minOrder;
+                        return (
+                          <div
+                            key={c.code}
+                            className={`rounded-xl border p-2.5 flex items-center justify-between gap-2 ${
+                              isApplied
+                                ? 'bg-emerald-50/50 border-emerald-200'
+                                : 'bg-[#fafbfe] border-gray-200/80'
+                            }`}
+                          >
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2">
+                                <span className="text-[11px] font-extrabold tracking-wider px-2 py-0.5 rounded bg-white border border-dashed border-[#0b5cff] text-[#0b5cff]">
+                                  {c.code}
+                                </span>
+                                <span className="text-[12px] font-bold text-gray-900">{c.title}</span>
+                              </div>
+                              <p className="text-[11px] text-gray-500 mt-1">{c.desc}</p>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={!eligible || isApplied}
+                              onClick={() => applyCouponByCode(c.code)}
+                              className={`px-3 py-1.5 rounded-lg text-[11px] font-bold shrink-0 transition ${
+                                isApplied
+                                  ? 'bg-emerald-100 text-emerald-700 cursor-default'
+                                  : eligible
+                                  ? 'bg-[#0b5cff] hover:bg-blue-700 text-white cursor-pointer'
+                                  : 'bg-gray-100 text-gray-400 cursor-not-allowed'
+                              }`}
+                            >
+                              {isApplied ? 'Applied' : 'Apply'}
+                            </button>
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
                 </div>
               </div>
 
-              <div className="bg-white p-5 rounded-3xl shadow-xs border border-gray-200/80">
-                <h4 className="font-bold text-xs text-slate-400 mb-4 flex items-center gap-2 uppercase tracking-wider">
-                  <svg className="w-4 h-4 text-[#0b5cff]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                  </svg>
-                  Bill Summary
-                </h4>
-                <div className="space-y-3 text-xs sm:text-sm font-semibold text-slate-500">
-                  <div className="flex justify-between items-center">
-                    <span>Item Total</span>
-                    <span className="text-[#0f172a] font-bold">₹{inrTotal}</span>
+              <div className="bg-white rounded-2xl border border-gray-200/70 overflow-hidden shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+                <div className="px-3.5 py-2.5 border-b border-dashed border-gray-200 flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <svg className="w-4 h-4 text-[#0b5cff]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M15 5v2m0 4v2m0 4v2M5 5a2 2 0 00-2 2v3a2 2 0 110 4v3a2 2 0 002 2h14a2 2 0 002-2v-3a2 2 0 110-4V7a2 2 0 00-2-2H5z" />
+                    </svg>
+                    <span className="text-[12px] font-bold text-gray-900">Order Reward</span>
                   </div>
-                  <div className="flex justify-between items-center border-b border-gray-100 pb-3.5">
-                    <span>Delivery Partner Fee</span>
-                    <span className="text-[#0f172a] font-bold">₹{deliveryFee}</span>
-                  </div>
+                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded ${
+                    scratched ? 'bg-emerald-50 text-emerald-700' : 'bg-blue-50 text-[#0b5cff]'
+                  }`}>
+                    {scratched ? 'APPLIED' : '1 UNLOCKED'}
+                  </span>
+                </div>
 
-                  {actualDiscount > 0 && (
-                    <div className="flex justify-between items-center text-emerald-700 bg-emerald-50 px-3 py-2.5 rounded-xl border border-emerald-200/70 animate-fade-in-up">
-                      <span className="flex items-center gap-1.5 font-bold text-xs">
-                        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z" />
-                        </svg>
-                        Scratch Card Discount
-                      </span>
-                      <span className="font-extrabold text-xs">-₹{actualDiscount}</span>
+                <div className="p-3">
+                  {!scratched ? (
+                    <button
+                      type="button"
+                      onClick={handleScratch}
+                      className="w-full rounded-xl bg-[#f4f6fb] hover:bg-[#edf1fa] border border-dashed border-gray-300 px-3.5 py-3 flex items-center justify-between transition cursor-pointer active:scale-[0.99]"
+                    >
+                      <div className="flex items-center gap-3">
+                        <div className="w-9 h-9 rounded-lg bg-white border border-gray-200 flex items-center justify-center text-[#0b5cff] shrink-0">
+                          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v13m0-13V6a2 2 0 112 2h-2zm0 0V5.5A2.5 2.5 0 109.5 8H12zm-7 4h14M5 12a2 2 0 110-4h14a2 2 0 110 4M5 12v7a2 2 0 002 2h10a2 2 0 002-2v-7" />
+                          </svg>
+                        </div>
+                        <div className="text-left">
+                          <p className="text-[13px] font-bold text-gray-900 leading-tight">Scratch & Win up to ₹50</p>
+                          <p className="text-[11px] text-gray-500 mt-0.5">Tap to apply instant discount on this bill</p>
+                        </div>
+                      </div>
+                      <span className="text-[12px] font-bold text-[#0b5cff] shrink-0">Scratch</span>
+                    </button>
+                  ) : (
+                    <div className="w-full rounded-xl bg-emerald-50/70 border border-emerald-200/80 px-3.5 py-3 flex items-center justify-between animate-pop-in">
+                      <div className="flex items-center gap-3">
+                        <div className="w-8 h-8 rounded-full bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                          </svg>
+                        </div>
+                        <div>
+                          <p className="text-[13px] font-bold text-emerald-900 leading-tight">₹{winAmount} saved with reward</p>
+                          <p className="text-[11px] text-emerald-700 mt-0.5">Discount applied to grand total</p>
+                        </div>
+                      </div>
+                      <span className="text-[13px] font-bold text-emerald-700 tabular-nums">-₹{winAmount}</span>
                     </div>
                   )}
+                </div>
+              </div>
 
-                  <div className="flex justify-between items-center text-base font-extrabold text-[#0f172a] pt-1">
-                    <span>To Pay</span>
-                    <span className="text-[#0b5cff] text-lg">₹{finalAmount}</span>
+              <div className="bg-white rounded-2xl border border-gray-200/70 p-3.5 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+                <div className="flex items-start justify-between gap-2 mb-2.5">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+                      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
+                      </svg>
+                    </div>
+                    <div>
+                      <h4 className="text-[13px] font-bold text-gray-900 leading-tight">Tip your delivery partner</h4>
+                      <p className="text-[11px] text-gray-500 mt-0.5">100% of this tip goes directly to your delivery partner</p>
+                    </div>
                   </div>
+                  {tipAmount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTipAmount(0);
+                        setCustomTipInput('');
+                        setIsCustomTip(false);
+                      }}
+                      className="text-[11px] font-bold text-red-600 hover:text-red-700 cursor-pointer shrink-0"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-5 gap-1.5 mt-3">
+                  {TIP_OPTIONS.map((opt) => {
+                    const active = tipAmount === opt.amount && !isCustomTip;
+                    return (
+                      <button
+                        key={opt.amount}
+                        type="button"
+                        onClick={() => handleSelectTip(opt.amount)}
+                        className={`relative py-2 rounded-xl border text-[12px] font-bold transition cursor-pointer tabular-nums flex flex-col items-center justify-center ${
+                          active
+                            ? 'bg-[#eef4ff] border-[#0b5cff] text-[#0b5cff]'
+                            : 'bg-white border-gray-200 text-gray-700 hover:border-gray-300'
+                        }`}
+                      >
+                        <span>{opt.label}</span>
+                        {opt.tag && (
+                          <span className="text-[8px] font-extrabold uppercase tracking-tight text-[#0b5cff] leading-none mt-0.5">
+                            Popular
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+
+                  <button
+                    type="button"
+                    onClick={() => setIsCustomTip(!isCustomTip)}
+                    className={`py-2 rounded-xl border text-[11px] font-bold transition cursor-pointer flex items-center justify-center ${
+                      isCustomTip || (tipAmount > 0 && !TIP_OPTIONS.some((o) => o.amount === tipAmount))
+                        ? 'bg-[#eef4ff] border-[#0b5cff] text-[#0b5cff]'
+                        : 'bg-white border-gray-200 text-gray-700 hover:border-gray-300'
+                    }`}
+                  >
+                    Custom
+                  </button>
+                </div>
+
+                {isCustomTip && (
+                  <div className="flex gap-2 mt-2.5">
+                    <input
+                      type="number"
+                      min="1"
+                      max="500"
+                      value={customTipInput}
+                      onChange={(e) => setCustomTipInput(e.target.value)}
+                      placeholder="Enter amount (₹1 - ₹500)"
+                      className="flex-1 h-9 bg-[#f4f6fb] border border-gray-200 focus:border-[#0b5cff] focus:bg-white rounded-xl px-3 text-[12px] font-semibold text-gray-900 outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleApplyCustomTip}
+                      className="px-4 h-9 rounded-xl bg-[#0b5cff] hover:bg-blue-700 text-white text-[12px] font-bold transition cursor-pointer shrink-0"
+                    >
+                      Add
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <div className="bg-white rounded-2xl border border-gray-200/70 p-3.5 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+                <h4 className="text-[13px] font-bold text-gray-900 mb-2.5">Delivery instructions</h4>
+                <div className="flex gap-2 overflow-x-auto hide-scroll pb-0.5">
+                  {DELIVERY_INSTRUCTIONS.map((opt) => {
+                    const active = deliveryNote === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setDeliveryNote(active ? '' : opt.id)}
+                        className={`flex flex-col items-start gap-2 min-w-[92px] p-2.5 rounded-xl border text-left transition cursor-pointer shrink-0 ${
+                          active
+                            ? 'bg-[#eef4ff] border-[#0b5cff] text-[#0b5cff]'
+                            : 'bg-white border-gray-200 text-gray-600 hover:border-gray-300'
+                        }`}
+                      >
+                        {opt.icon}
+                        <span className="text-[11px] font-semibold leading-tight">{opt.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="mt-3 pt-3 border-t border-gray-100 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" />
+                      </svg>
+                    </div>
+                    <div>
+                      <p className="text-[12px] font-semibold text-gray-900 leading-tight">I don't need a paper bag</p>
+                      <p className="text-[10px] text-gray-400">Help us reduce packaging waste</p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setNoBag(!noBag)}
+                    className={`w-10 h-5 rounded-full p-0.5 transition-colors cursor-pointer shrink-0 flex items-center ${noBag ? 'bg-[#0b5cff] justify-end' : 'bg-gray-200 justify-start'}`}
+                  >
+                    <div className="w-4 h-4 rounded-full bg-white shadow-xs" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="bg-white rounded-2xl border border-gray-200/70 overflow-hidden shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+                <div className="px-3.5 py-3 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-8 h-8 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
+                      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
+                      </svg>
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-[13px] font-bold text-gray-900 leading-tight">GSTIN for Business Invoice</p>
+                      <p className="text-[11px] text-gray-500 mt-0.5 truncate">
+                        {savedGstin ? `${savedGstin.number} · ${savedGstin.businessName}` : 'Claim GST input tax credit on this order'}
+                      </p>
+                    </div>
+                  </div>
+
+                  {savedGstin ? (
+                    <button
+                      type="button"
+                      onClick={handleRemoveGstin}
+                      className="text-[11px] font-bold text-red-600 hover:text-red-700 cursor-pointer shrink-0"
+                    >
+                      Remove
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setShowGstinForm(!showGstinForm)}
+                      className="text-[11px] font-bold text-[#0b5cff] hover:text-blue-700 bg-blue-50 px-2.5 py-1 rounded-lg cursor-pointer shrink-0"
+                    >
+                      {showGstinForm ? 'Close' : 'Add'}
+                    </button>
+                  )}
+                </div>
+
+                {showGstinForm && !savedGstin && (
+                  <div className="px-3.5 pb-3.5 pt-2 border-t border-gray-100 space-y-2.5">
+                    <input
+                      type="text"
+                      maxLength={15}
+                      value={gstinInput}
+                      onChange={(e) => {
+                        setGstinInput(e.target.value.toUpperCase());
+                        setGstinError('');
+                      }}
+                      placeholder="15-digit GSTIN (e.g. 10ABCDE1234F1Z5)"
+                      className="w-full h-9 bg-[#f4f6fb] border border-gray-200 focus:border-[#0b5cff] focus:bg-white rounded-xl px-3 text-[12px] font-semibold text-gray-900 uppercase outline-none placeholder:normal-case placeholder:text-gray-400"
+                    />
+                    <input
+                      type="text"
+                      value={businessNameInput}
+                      onChange={(e) => setBusinessNameInput(e.target.value)}
+                      placeholder="Registered Business Name (Optional)"
+                      className="w-full h-9 bg-[#f4f6fb] border border-gray-200 focus:border-[#0b5cff] focus:bg-white rounded-xl px-3 text-[12px] font-semibold text-gray-900 outline-none placeholder:text-gray-400"
+                    />
+                    {gstinError && (
+                      <p className="text-[11px] font-semibold text-red-600">{gstinError}</p>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleSaveGstin}
+                      className="w-full h-9 rounded-xl bg-[#0f172a] hover:bg-black text-white text-[12px] font-bold transition cursor-pointer"
+                    >
+                      Save GSTIN Details
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <div className="bg-white rounded-2xl border border-gray-200/70 overflow-hidden shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+                <button
+                  type="button"
+                  onClick={() => setShowBillDetails(!showBillDetails)}
+                  className="w-full px-3.5 py-3 flex items-center justify-between cursor-pointer"
+                >
+                  <div className="flex items-center gap-2">
+                    <svg className="w-4 h-4 text-gray-700" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                    </svg>
+                    <span className="text-[13px] font-bold text-gray-900">Bill details</span>
+                  </div>
+                  <svg className={`w-4 h-4 text-gray-400 transition-transform ${showBillDetails ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+                  </svg>
+                </button>
+
+                {showBillDetails && (
+                  <div className="px-3.5 pb-3.5 space-y-2 text-[12px] text-gray-600 border-t border-gray-100 pt-3 tabular-nums">
+                    <div className="flex justify-between items-center">
+                      <span>Items total</span>
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-gray-400 line-through text-[11px]">₹{mrpTotal}</span>
+                        <span className="font-semibold text-gray-900">₹{inrTotal}</span>
+                      </div>
+                    </div>
+
+                    <div className="flex justify-between items-center">
+                      <span>Delivery charge</span>
+                      {effectiveDeliveryFee === 0 ? (
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-gray-400 line-through text-[11px]">₹{deliveryFee}</span>
+                          <span className="font-bold text-emerald-600">FREE</span>
+                        </div>
+                      ) : (
+                        <span className="font-semibold text-gray-900">₹{effectiveDeliveryFee}</span>
+                      )}
+                    </div>
+
+                    {cappedCouponDiscount > 0 && (
+                      <div className="flex justify-between items-center text-emerald-700 font-semibold">
+                        <span>Coupon discount ({appliedCoupon?.code})</span>
+                        <span>-₹{cappedCouponDiscount}</span>
+                      </div>
+                    )}
+
+                    {actualDiscount > 0 && (
+                      <div className="flex justify-between items-center text-emerald-700 font-semibold">
+                        <span>Reward discount</span>
+                        <span>-₹{actualDiscount}</span>
+                      </div>
+                    )}
+
+                    {tipAmount > 0 && (
+                      <div className="flex justify-between items-center text-gray-700">
+                        <span>Delivery partner tip</span>
+                        <span className="font-semibold text-gray-900">₹{tipAmount}</span>
+                      </div>
+                    )}
+
+                    <div className="border-t border-gray-100 pt-2.5 mt-1 flex justify-between items-center text-[13px] font-bold text-gray-900">
+                      <span>Grand total</span>
+                      <span>₹{finalAmount}</span>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="bg-red-50/80 rounded-2xl border border-red-200/80 p-3.5 flex items-start gap-2.5">
+                <svg className="w-4 h-4 text-red-600 shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                </svg>
+                <div>
+                  <p className="text-[11px] font-extrabold text-red-700 uppercase tracking-wide mb-0.5">Note: Cancellation Policy</p>
+                  <p className="text-[11px] font-semibold text-red-600 leading-relaxed">
+                    Order cannot be cancelled once packed for delivery. In case of unexpected delays, a refund will be provided, if applicable.
+                  </p>
                 </div>
               </div>
             </div>
@@ -4399,25 +5077,38 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
         </div>
 
         {cart.length > 0 && (
-          <div className="absolute bottom-0 w-full bg-white/95 backdrop-blur-xl px-4 pt-3 pb-4 border-t border-gray-200/80 shadow-[0_-12px_32px_rgba(15,23,42,0.06)] z-30">
-            <div className="flex items-center justify-center gap-1.5 text-[11px] font-semibold text-slate-400 mb-2.5">
-              <svg className="w-3.5 h-3.5 text-emerald-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
-              </svg>
-              <span>100% Secure Checkout via Razorpay</span>
-            </div>
-            <button
-              onClick={handleCheckout}
-              className="w-full bg-[#0b5cff] hover:bg-blue-700 text-white font-bold py-3.5 px-5 rounded-2xl shadow-[0_10px_24px_rgba(11,92,255,0.28)] active:scale-[0.99] transition-all flex items-center justify-between text-sm sm:text-base cursor-pointer"
-            >
-              <span>{user ? 'Proceed to Pay' : 'Login to Proceed'}</span>
-              <span className="flex items-center gap-2 font-extrabold">
-                ₹{finalAmount}
-                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+          <div className="bg-white border-t border-gray-200/80 shadow-[0_-6px_20px_rgba(0,0,0,0.06)] shrink-0 z-30">
+            <div className="px-4 py-2 border-b border-gray-100 flex items-center justify-between text-[11px]">
+              <div className="flex items-center gap-1.5 text-gray-600 truncate">
+                <svg className="w-3.5 h-3.5 text-[#0b5cff] shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
                 </svg>
-              </span>
-            </button>
+                <span className="font-semibold text-gray-800 truncate">
+                  {user ? `Delivering to ${user.name}` : 'Login to select address'}
+                </span>
+              </div>
+              <span className="text-[10px] font-semibold text-gray-400 shrink-0">Razorpay · UPI</span>
+            </div>
+
+            <div className="p-3">
+              <button
+                type="button"
+                onClick={handleCheckout}
+                className="w-full bg-[#0b5cff] hover:bg-blue-700 active:scale-[0.99] text-white rounded-xl px-4 py-3 transition flex items-center justify-between cursor-pointer"
+              >
+                <div className="text-left tabular-nums">
+                  <span className="text-[15px] font-bold block leading-none">₹{finalAmount}</span>
+                  <span className="text-[10px] font-medium text-blue-100 uppercase tracking-wide">Total</span>
+                </div>
+                <span className="flex items-center gap-1 text-[14px] font-bold">
+                  {user ? 'Place Order' : 'Login to Proceed'}
+                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+                  </svg>
+                </span>
+              </button>
+            </div>
           </div>
         )}
       </div>
