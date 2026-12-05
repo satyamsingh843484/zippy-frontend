@@ -2061,73 +2061,12 @@ const filteredProducts = activeTheme === 'All'
       </div>
 
       {/* 3. ZIPPY CAFE SECTION */}
-      <div className="w-full bg-[#111827] py-10 md:py-16 my-8 text-white relative overflow-hidden">
-         <div className="max-w-[1400px] mx-auto px-4 md:px-8">
-            <div className="flex justify-between items-end mb-6 md:mb-8">
-               <div>
-                 <span className="bg-rose-500 text-white text-[10px] font-black tracking-widest px-2 py-1 rounded mb-2 inline-block uppercase shadow-sm">Freshly Brewed</span>
-                 <h2 className="text-2xl md:text-4xl font-black text-white tracking-tight">Zippy Cafe <span className="text-[#f59e0b]">☕</span></h2>
-               </div>
-            </div>
-         </div>
-            
-         <div className="w-full">
-            <div className="flex overflow-x-auto snap-x hide-scroll gap-4 px-4 md:px-8 pb-4">
-               {[
-                 {n: 'Cappuccino', p: 140, i: 'https://images.unsplash.com/photo-1497935586351-b67a49e012bf?auto=format&fit=crop&w=200&q=80'},
-                 {n: 'Butter Croissant', p: 180, i: 'https://images.unsplash.com/photo-1509440159596-0249088772ff?auto=format&fit=crop&w=200&q=80'},
-                 {n: 'Fudge Brownie', p: 120, i: 'https://images.unsplash.com/photo-1606890737304-57a1ca8a5b62?auto=format&fit=crop&w=200&q=80'},
-                 {n: 'Hot Chocolate', p: 160, i: 'https://images.unsplash.com/photo-1542990253-0d0f5be5f0ed?auto=format&fit=crop&w=200&q=80'},
-                 {n: 'Grill Sandwich', p: 250, i: 'https://images.unsplash.com/photo-1528735602780-2552fd46c7af?auto=format&fit=crop&w=200&q=80'},
-                 {n: 'Iced Latte', p: 190, i: 'https://images.unsplash.com/photo-1517701604599-bb29b565090c?auto=format&fit=crop&w=200&q=80'},
-                 {n: 'Blueberry Muffin', p: 150, i: 'https://images.unsplash.com/photo-1607958996333-41aef7caefaa?auto=format&fit=crop&w=200&q=80'},
-                 {n: 'Veg Puff', p: 80, i: 'https://images.unsplash.com/photo-1628840042765-356cda07504e?auto=format&fit=crop&w=200&q=80'}
-               ].map((item, i) => (
-                  <div key={i} className="min-w-[150px] md:min-w-[180px] bg-[#1f2937] p-3 rounded-2xl border border-gray-700 hover:border-gray-500 transition-colors group cursor-pointer snap-center shadow-lg">
-                     <div className="h-28 w-full rounded-xl mb-3 overflow-hidden relative">
-                       <img src={item.i} alt={item.n} className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500" />
-                     </div>
-                     <h4 className="text-sm font-bold text-white truncate">{item.n}</h4>
-                     <div className="flex justify-between items-center mt-3">
-                        <span className="font-black text-base text-white">₹{item.p}</span>
-                        
-                        {/* 🔥 2. SMART QTY BUTTON (ZIPPY CAFE) 🔥 */}
-                        {(() => {
-                          const cafeId = item.id || `cafe-${i}`;
-                          const cafeProduct = { id: cafeId, title: item.n, price: item.p, imagePath: item.i, category: 'Cafe' };
-                          const cartItem = cart.find(c => (c._id || c.id) === cafeId);
-                          
-                          if (cartItem && cartItem.quantity > 0) {
-                            return (
-                              <div className="flex items-center bg-white rounded-lg h-7 overflow-hidden shadow-sm border border-gray-200">
-                                 <button onClick={(e) => { e.stopPropagation(); removeFromCart(cafeId); }} className="w-7 h-full flex items-center justify-center text-lg text-gray-800 hover:bg-gray-100 transition-colors cursor-pointer">
-                                   −
-                                 </button>
-                                 <span className="w-5 text-center text-[11px] font-black text-gray-900">
-                                   {cartItem.quantity}
-                                 </span>
-                                 <button onClick={(e) => { e.stopPropagation(); addToCart(cafeProduct); }} className="w-7 h-full flex items-center justify-center text-lg text-gray-800 hover:bg-gray-100 transition-colors cursor-pointer">
-                                   +
-                                 </button>
-                              </div>
-                            );
-                          }
-                          
-                          return (
-                            <button 
-                              onClick={(e) => { e.stopPropagation(); addToCart(cafeProduct); }} 
-                              className="bg-white text-gray-900 text-[10px] font-black px-4 py-1.5 rounded-lg transition cursor-pointer hover:bg-blue-600 hover:text-white shadow-sm h-7 flex items-center"
-                            >
-                              ADD
-                            </button>
-                          );
-                        })()}
-                     </div>
-                  </div>
-               ))}
-            </div>
-         </div>
-      </div>
+<ZippyCafeSection
+  cart={cart}
+  addToCart={addToCart}
+  removeFromCart={removeFromCart}
+  onOpenCart={() => setIsCartOpen(true)}
+/>
 
       {/* =========================================
           🚀 NAYA PREMIUM FLOATING CART (IMAGE REFERENCE STYLE)
@@ -4089,6 +4028,1140 @@ function EditProductModal({ product, onClose }) {
         </form>
       </div>
     </div>
+  );
+}
+
+function ZippyCafeSection({ cart = [], addToCart, removeFromCart, onOpenCart }) {
+  const CAFE_MENU = [
+    {
+      id: 'cafe-0',
+      n: 'Cappuccino',
+      p: 140,
+      mrp: 175,
+      tag: 'Bestseller',
+      cat: 'Coffee',
+      type: 'drink',
+      meta: '250 ml · Double Shot Arabica',
+      kcal: 120,
+      rating: '4.9',
+      reviews: '1.2k',
+      etaMins: 8,
+      under150: true,
+      chefSpecial: false,
+      i: 'https://images.unsplash.com/photo-1572442388796-11668a67e53d?auto=format&fit=crop&w=500&q=80',
+    },
+    {
+      id: 'cafe-1',
+      n: 'Iced Latte',
+      p: 165,
+      mrp: 210,
+      tag: 'Bestseller',
+      cat: 'Coffee',
+      type: 'drink',
+      meta: '300 ml · Chilled Espresso',
+      kcal: 145,
+      rating: '4.9',
+      reviews: '1.1k',
+      etaMins: 7,
+      under150: false,
+      chefSpecial: false,
+      i: 'https://images.unsplash.com/photo-1517701604599-bb29b565090c?auto=format&fit=crop&w=500&q=80',
+    },
+    {
+      id: 'cafe-2',
+      n: 'Vietnamese Cold Coffee',
+      p: 170,
+      mrp: 215,
+      tag: 'Chef Special',
+      cat: 'Coffee',
+      type: 'drink',
+      meta: '300 ml · Condensed Milk Brew',
+      kcal: 195,
+      rating: '4.9',
+      reviews: '920',
+      etaMins: 7,
+      under150: false,
+      chefSpecial: true,
+      i: 'https://images.unsplash.com/photo-1461023058943-07fcbe16d735?auto=format&fit=crop&w=500&q=80',
+    },
+    {
+      id: 'cafe-3',
+      n: 'Hazelnut Frappe',
+      p: 195,
+      mrp: 240,
+      tag: null,
+      cat: 'Coffee',
+      type: 'drink',
+      meta: '350 ml · Roasted Hazelnut',
+      kcal: 240,
+      rating: '4.8',
+      reviews: '610',
+      etaMins: 8,
+      under150: false,
+      chefSpecial: true,
+      i: 'https://images.unsplash.com/photo-1572490122747-3968b75cc699?auto=format&fit=crop&w=500&q=80',
+    },
+    {
+      id: 'cafe-4',
+      n: 'Espresso Americano',
+      p: 110,
+      mrp: 140,
+      tag: 'Zero Sugar',
+      cat: 'Coffee',
+      type: 'drink',
+      meta: '250 ml · Single Origin Black',
+      kcal: 15,
+      rating: '4.8',
+      reviews: '540',
+      etaMins: 6,
+      under150: true,
+      chefSpecial: false,
+      i: 'https://images.unsplash.com/photo-1514432324607-a09d9b4aefdd?auto=format&fit=crop&w=500&q=80',
+    },
+    {
+      id: 'cafe-5',
+      n: 'Adrak Masala Chai',
+      p: 75,
+      mrp: 95,
+      tag: 'Bestseller',
+      cat: 'Tea',
+      type: 'drink',
+      meta: '200 ml · Crushed Ginger & Assam',
+      kcal: 95,
+      rating: '4.9',
+      reviews: '2.4k',
+      etaMins: 6,
+      under150: true,
+      chefSpecial: true,
+      i: 'https://images.unsplash.com/photo-1561336313-0bd5e0b27ec8?auto=format&fit=crop&w=500&q=80',
+    },
+    {
+      id: 'cafe-6',
+      n: 'Elaichi Kadak Chai',
+      p: 70,
+      mrp: 90,
+      tag: 'Value Pick',
+      cat: 'Tea',
+      type: 'drink',
+      meta: '200 ml · Green Cardamom Brew',
+      kcal: 90,
+      rating: '4.8',
+      reviews: '1.8k',
+      etaMins: 6,
+      under150: true,
+      chefSpecial: false,
+      i: 'https://images.unsplash.com/photo-1544787219-7f47ccb76574?auto=format&fit=crop&w=500&q=80',
+    },
+    {
+      id: 'cafe-7',
+      n: 'Iced Peach Tea',
+      p: 120,
+      mrp: 150,
+      tag: 'Refreshing',
+      cat: 'Tea',
+      type: 'drink',
+      meta: '300 ml · Chilled Black Tea',
+      kcal: 110,
+      rating: '4.7',
+      reviews: '480',
+      etaMins: 7,
+      under150: true,
+      chefSpecial: false,
+      i: 'https://images.unsplash.com/photo-1556679343-c7306c1976bc?auto=format&fit=crop&w=500&q=80',
+    },
+    {
+      id: 'cafe-8',
+      n: 'Honey Lemon Green Tea',
+      p: 95,
+      mrp: 120,
+      tag: 'Light',
+      cat: 'Tea',
+      type: 'drink',
+      meta: '250 ml · Organic Whole Leaf',
+      kcal: 35,
+      rating: '4.7',
+      reviews: '390',
+      etaMins: 6,
+      under150: true,
+      chefSpecial: false,
+      i: 'https://images.unsplash.com/photo-1627435601361-ec25f5b1d0e5?auto=format&fit=crop&w=500&q=80',
+    },
+    {
+      id: 'cafe-9',
+      n: 'Bun Maska',
+      p: 65,
+      mrp: 85,
+      tag: 'Bestseller',
+      cat: 'Bread & Bakery',
+      type: 'food',
+      meta: '1 pc · Soft Brioche & Salted Butter',
+      kcal: 230,
+      rating: '4.9',
+      reviews: '2.1k',
+      etaMins: 6,
+      under150: true,
+      chefSpecial: true,
+      i: 'https://images.unsplash.com/photo-1586444248902-2f64eddc13df?auto=format&fit=crop&w=500&q=80',
+    },
+    {
+      id: 'cafe-10',
+      n: 'Butter Croissant',
+      p: 160,
+      mrp: 199,
+      tag: 'Fresh Bake',
+      cat: 'Bread & Bakery',
+      type: 'food',
+      meta: '1 pc · Flaky French Butter',
+      kcal: 260,
+      rating: '4.8',
+      reviews: '890',
+      etaMins: 8,
+      under150: false,
+      chefSpecial: true,
+      i: 'https://images.unsplash.com/photo-1555507036-ab1f4038808a?auto=format&fit=crop&w=500&q=80',
+    },
+    {
+      id: 'cafe-11',
+      n: 'Classic Garlic Bread',
+      p: 125,
+      mrp: 160,
+      tag: 'Bestseller',
+      cat: 'Bread & Bakery',
+      type: 'food',
+      meta: '4 pcs · Herb Butter Baguette',
+      kcal: 275,
+      rating: '4.8',
+      reviews: '790',
+      etaMins: 8,
+      under150: true,
+      chefSpecial: false,
+      i: 'https://images.unsplash.com/photo-1549931319-a545dcf3bc73?auto=format&fit=crop&w=500&q=80',
+    },
+    {
+      id: 'cafe-12',
+      n: 'Fudge Brownie',
+      p: 120,
+      mrp: 150,
+      tag: 'Bestseller',
+      cat: 'Bread & Bakery',
+      type: 'food',
+      meta: '1 pc · Warm Belgian Cocoa',
+      kcal: 310,
+      rating: '4.9',
+      reviews: '1.5k',
+      etaMins: 7,
+      under150: true,
+      chefSpecial: false,
+      i: 'https://images.unsplash.com/photo-1606313564200-e75d5e30476c?auto=format&fit=crop&w=500&q=80',
+    },
+    {
+      id: 'cafe-13',
+      n: 'Blueberry Muffin',
+      p: 135,
+      mrp: 170,
+      tag: null,
+      cat: 'Bread & Bakery',
+      type: 'food',
+      meta: '1 pc · Soft Berry Crumb',
+      kcal: 290,
+      rating: '4.7',
+      reviews: '430',
+      etaMins: 8,
+      under150: true,
+      chefSpecial: false,
+      i: 'https://images.unsplash.com/photo-1607958996333-41aef7caefaa?auto=format&fit=crop&w=500&q=80',
+    },
+    {
+      id: 'cafe-14',
+      n: 'Multigrain Toast & Butter',
+      p: 90,
+      mrp: 115,
+      tag: 'Healthy',
+      cat: 'Bread & Bakery',
+      type: 'food',
+      meta: '2 slices · Seeded Sourdough',
+      kcal: 190,
+      rating: '4.7',
+      reviews: '360',
+      etaMins: 6,
+      under150: true,
+      chefSpecial: false,
+      i: 'https://images.unsplash.com/photo-1525351484163-7529414344d8?auto=format&fit=crop&w=500&q=80',
+    },
+    {
+      id: 'cafe-15',
+      n: 'Grill Cheese Sandwich',
+      p: 190,
+      mrp: 240,
+      tag: 'Chef Special',
+      cat: 'Snacks',
+      type: 'food',
+      meta: '2 pcs · Herb Cheese & Corn',
+      kcal: 380,
+      rating: '4.8',
+      reviews: '910',
+      etaMins: 10,
+      under150: false,
+      chefSpecial: true,
+      i: 'https://images.unsplash.com/photo-1528735602780-2552fd46c7af?auto=format&fit=crop&w=500&q=80',
+    },
+    {
+      id: 'cafe-16',
+      n: 'Veg Puff',
+      p: 75,
+      mrp: 95,
+      tag: 'Value Pick',
+      cat: 'Snacks',
+      type: 'food',
+      meta: '1 pc · Crispy Spiced Pastry',
+      kcal: 220,
+      rating: '4.7',
+      reviews: '1.3k',
+      etaMins: 6,
+      under150: true,
+      chefSpecial: false,
+      i: 'https://images.unsplash.com/photo-1601050690597-df0568f70950?auto=format&fit=crop&w=500&q=80',
+    },
+    {
+      id: 'cafe-17',
+      n: 'Hot Chocolate',
+      p: 155,
+      mrp: 195,
+      tag: 'Winter Pick',
+      cat: 'Coffee',
+      type: 'drink',
+      meta: '250 ml · 70% Dark Cocoa',
+      kcal: 210,
+      rating: '4.8',
+      reviews: '740',
+      etaMins: 9,
+      under150: false,
+      chefSpecial: true,
+      i: 'https://images.unsplash.com/photo-1542990253-0d0f5be5f0ed?auto=format&fit=crop&w=500&q=80',
+    },
+  ];
+
+  const CAFE_COMBOS = [
+    {
+      id: 'combo-chai-bun',
+      title: 'Chai & Bun Maska',
+      subtitle: 'Adrak Masala Chai + Bun Maska',
+      badge: 'Most Ordered',
+      itemIds: ['cafe-5', 'cafe-9'],
+      price: 140,
+      mrp: 180,
+      img: 'https://images.unsplash.com/photo-1561336313-0bd5e0b27ec8?auto=format&fit=crop&w=300&q=80',
+    },
+    {
+      id: 'combo-coffee-croissant',
+      title: 'Morning Coffee Pair',
+      subtitle: 'Cappuccino + Butter Croissant',
+      badge: 'Save ₹74',
+      itemIds: ['cafe-0', 'cafe-10'],
+      price: 300,
+      mrp: 374,
+      img: 'https://images.unsplash.com/photo-1555507036-ab1f4038808a?auto=format&fit=crop&w=300&q=80',
+    },
+    {
+      id: 'combo-cold-brownie',
+      title: 'Cold Brew & Brownie',
+      subtitle: 'Vietnamese Coffee + Fudge Brownie',
+      badge: 'Bestseller',
+      itemIds: ['cafe-2', 'cafe-12'],
+      price: 290,
+      mrp: 365,
+      img: 'https://images.unsplash.com/photo-1461023058943-07fcbe16d735?auto=format&fit=crop&w=300&q=80',
+    },
+    {
+      id: 'combo-tea-sandwich',
+      title: 'Evening Snack Box',
+      subtitle: 'Elaichi Chai + Grill Cheese Sandwich',
+      badge: 'Chef Pair',
+      itemIds: ['cafe-6', 'cafe-15'],
+      price: 260,
+      mrp: 330,
+      img: 'https://images.unsplash.com/photo-1528735602780-2552fd46c7af?auto=format&fit=crop&w=300&q=80',
+    },
+  ];
+
+  const SORT_OPTIONS = [
+    { id: 'featured', label: 'Featured' },
+    { id: 'price-asc', label: 'Price: Low to High' },
+    { id: 'price-desc', label: 'Price: High to Low' },
+    { id: 'rating', label: 'Top Rated' },
+    { id: 'fastest', label: 'Fastest Prep' },
+  ];
+
+  const QUICK_FILTERS = [
+    { id: 'UNDER150', label: 'Under ₹150' },
+    { id: 'CHEF', label: 'Chef Specials' },
+    { id: 'FAST', label: 'Under 7 Mins' },
+    { id: 'LOWCAL', label: 'Low Cal' },
+  ];
+
+  const [activeTab, setActiveTab] = useState('All');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [sortBy, setSortBy] = useState('featured');
+  const [sortOpen, setSortOpen] = useState(false);
+  const [quickFilter, setQuickFilter] = useState('NONE');
+  const [viewMode, setViewMode] = useState('grid');
+  const [customizingItem, setCustomizingItem] = useState(null);
+  const [customSize, setCustomSize] = useState('Regular');
+  const [customAddon, setCustomAddon] = useState('Standard');
+  const [customLevel, setCustomLevel] = useState('Normal');
+  const [customNote, setCustomNote] = useState('');
+  const [comboToast, setComboToast] = useState('');
+
+  const [favorites, setFavorites] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('zippy_cafe_favs') || '[]');
+      return Array.isArray(saved) ? saved : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const toggleFavorite = (e, id) => {
+    e.stopPropagation();
+    const updated = favorites.includes(id)
+      ? favorites.filter((f) => f !== id)
+      : [...favorites, id];
+    setFavorites(updated);
+    try {
+      localStorage.setItem('zippy_cafe_favs', JSON.stringify(updated));
+    } catch {}
+  };
+
+  const TABS = [
+    'All',
+    'Coffee',
+    'Tea',
+    'Bread & Bakery',
+    'Snacks',
+    'Bestsellers',
+    `Saved (${favorites.length})`,
+  ];
+
+  const visibleItems = CAFE_MENU.filter((item) => {
+    if (activeTab === 'Bestsellers' && item.tag !== 'Bestseller') return false;
+    if (activeTab.startsWith('Saved') && !favorites.includes(item.id)) return false;
+    if (
+      activeTab !== 'All' &&
+      activeTab !== 'Bestsellers' &&
+      !activeTab.startsWith('Saved') &&
+      item.cat !== activeTab
+    ) {
+      return false;
+    }
+
+    if (quickFilter === 'UNDER150' && !item.under150) return false;
+    if (quickFilter === 'CHEF' && !item.chefSpecial) return false;
+    if (quickFilter === 'FAST' && item.etaMins > 7) return false;
+    if (quickFilter === 'LOWCAL' && item.kcal > 150) return false;
+
+    if (searchQuery.trim() !== '') {
+      const q = searchQuery.trim().toLowerCase();
+      return (
+        item.n.toLowerCase().includes(q) ||
+        item.meta.toLowerCase().includes(q) ||
+        item.cat.toLowerCase().includes(q)
+      );
+    }
+    return true;
+  }).sort((a, b) => {
+    if (sortBy === 'price-asc') return a.p - b.p;
+    if (sortBy === 'price-desc') return b.p - a.p;
+    if (sortBy === 'rating') return Number(b.rating) - Number(a.rating);
+    if (sortBy === 'fastest') return a.etaMins - b.etaMins;
+    return 0;
+  });
+
+  const hasFiltersActive =
+    activeTab !== 'All' ||
+    searchQuery.trim() !== '' ||
+    quickFilter !== 'NONE' ||
+    sortBy !== 'featured';
+
+  const resetAllFilters = () => {
+    setActiveTab('All');
+    setSearchQuery('');
+    setQuickFilter('NONE');
+    setSortBy('featured');
+    setSortOpen(false);
+  };
+
+  const cafeCartItems = cart.filter((c) => c.category === 'Cafe');
+  const cafeCartCount = cafeCartItems.reduce((sum, c) => sum + (c.quantity || 1), 0);
+  const cafeCartTotal = cafeCartItems.reduce((sum, c) => sum + Number(c.price || 0) * (c.quantity || 1), 0);
+
+  const FREEBIE_THRESHOLD = 350;
+  const remainingForFreebie = Math.max(0, FREEBIE_THRESHOLD - cafeCartTotal);
+  const freebieProgress = Math.min(100, Math.round((cafeCartTotal / FREEBIE_THRESHOLD) * 100));
+
+  const openCustomizer = (item) => {
+    setCustomizingItem(item);
+    setCustomSize('Regular');
+    setCustomAddon('Standard');
+    setCustomLevel('Normal');
+    setCustomNote('');
+  };
+
+  const getCustomExtraPrice = () => {
+    let extra = 0;
+    if (customSize === 'Large') extra += 40;
+    if (customAddon === 'Oat Milk' || customAddon === 'Extra Butter / Cheese') extra += 30;
+    if (customAddon === 'Almond Milk' || customAddon === 'Belgian Choco Dip') extra += 35;
+    return extra;
+  };
+
+  const handleConfirmCustomAdd = () => {
+    if (!customizingItem) return;
+    const extra = getCustomExtraPrice();
+    const cleanNote = customNote.trim();
+    const isDefault = extra === 0 && customLevel === 'Normal' && !cleanNote;
+    const finalId = isDefault
+      ? customizingItem.id
+      : `${customizingItem.id}-${customSize}-${customAddon}-${customLevel}-${cleanNote}`.toLowerCase().replace(/\s+/g, '');
+    const details = [customSize, customAddon, customLevel, cleanNote].filter(Boolean).join(', ');
+    const suffix = isDefault ? '' : ` (${details})`;
+
+    addToCart({
+      id: finalId,
+      title: `${customizingItem.n}${suffix}`,
+      price: customizingItem.p + extra,
+      imagePath: customizingItem.i,
+      category: 'Cafe',
+    });
+
+    setCustomizingItem(null);
+  };
+
+  const handleAddCombo = (combo) => {
+    combo.itemIds.forEach((itemId) => {
+      const found = CAFE_MENU.find((m) => m.id === itemId);
+      if (found) {
+        addToCart({
+          id: found.id,
+          title: found.n,
+          price: found.p,
+          imagePath: found.i,
+          category: 'Cafe',
+        });
+      }
+    });
+    setComboToast(`${combo.title} added to cart`);
+    setTimeout(() => setComboToast(''), 2200);
+  };
+
+  const activeSortLabel = SORT_OPTIONS.find((o) => o.id === sortBy)?.label || 'Featured';
+
+  return (
+    <section className="w-full bg-[#f4f7fc] py-10 md:py-12 my-6 border-y border-gray-200/80">
+      {comboToast && (
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[120] bg-[#0f172a] text-white px-4 py-2.5 rounded-xl shadow-[0_14px_34px_rgba(15,23,42,0.28)] text-xs font-bold flex items-center gap-2">
+          <span className="w-5 h-5 rounded-full bg-emerald-500 text-white flex items-center justify-center shrink-0">
+            <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+            </svg>
+          </span>
+          {comboToast}
+        </div>
+      )}
+
+      <div className="max-w-[1400px] mx-auto px-4 md:px-8">
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 mb-5">
+          <div>
+            <div className="flex flex-wrap items-center gap-2 mb-2.5">
+              <span className="inline-flex items-center gap-1.5 bg-blue-50 border border-blue-200/80 px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-wider uppercase text-[#0b5cff]">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                Freshly Brewed
+              </span>
+              <span className="inline-flex items-center gap-1 bg-white border border-gray-200/80 px-2.5 py-0.5 rounded-full text-[10px] font-semibold text-slate-600">
+                <svg className="w-3 h-3 text-[#0b5cff]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+                6–10 min delivery
+              </span>
+              <span className="inline-flex items-center gap-1 bg-emerald-50 border border-emerald-200/80 px-2.5 py-0.5 rounded-full text-[10px] font-bold text-emerald-700">
+                100% Pure Veg
+              </span>
+            </div>
+
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 md:w-11 md:h-11 rounded-2xl bg-[#0b5cff] text-white flex items-center justify-center shadow-[0_6px_18px_rgba(11,92,255,0.22)] shrink-0">
+                <svg className="w-5 h-5 md:w-6 md:h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M18 8h1a4 4 0 010 8h-1M2 8h16v9a4 4 0 01-4 4H6a4 4 0 01-4-4V8zM6 1v3M10 1v3M14 1v3" />
+                </svg>
+              </div>
+              <div>
+                <h2 className="text-2xl md:text-3xl font-black text-[#0f172a] tracking-tight leading-none">
+                  Zippy Cafe
+                </h2>
+                <p className="text-xs md:text-sm text-slate-500 font-medium mt-1">
+                  Specialty coffee, kadak chai, fresh bread & hot snacks
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="bg-white rounded-2xl border border-gray-200/80 p-1.5 flex flex-col sm:flex-row items-stretch sm:items-center gap-1.5 shadow-2xs">
+            <div className="relative flex-1 sm:w-64">
+              <svg className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+              </svg>
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search chai, coffee, garlic bread..."
+                className="w-full h-10 bg-[#f4f7fc] border border-transparent focus:border-[#0b5cff] focus:bg-white rounded-xl pl-10 pr-8 text-xs font-semibold text-gray-900 placeholder-slate-400 outline-none transition"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-gray-200/80 hover:bg-gray-300 text-gray-600 flex items-center justify-center cursor-pointer transition"
+                  aria-label="Clear search"
+                >
+                  <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.6}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </button>
+              )}
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <div className="relative flex-1 sm:flex-initial">
+                <button
+                  type="button"
+                  onClick={() => setSortOpen(!sortOpen)}
+                  className={`w-full sm:w-auto h-10 px-3.5 rounded-xl border text-xs font-bold flex items-center justify-between gap-2.5 transition cursor-pointer ${
+                    sortOpen || sortBy !== 'featured'
+                      ? 'bg-blue-50 border-[#0b5cff] text-[#0b5cff]'
+                      : 'bg-[#f4f7fc] border-transparent text-gray-700 hover:bg-gray-100'
+                  }`}
+                >
+                  <span className="flex items-center gap-1.5 truncate">
+                    <svg className="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M3 4h13M3 8h9m-9 4h6m4 0l4-4m0 0l4 4m-4-4v12" />
+                    </svg>
+                    <span>{activeSortLabel}</span>
+                  </span>
+                  <svg className={`w-3.5 h-3.5 shrink-0 transition-transform ${sortOpen ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.4}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+                  </svg>
+                </button>
+
+                {sortOpen && (
+                  <>
+                    <div className="fixed inset-0 z-30" onClick={() => setSortOpen(false)} />
+                    <div className="absolute right-0 mt-2 w-48 bg-white rounded-2xl border border-gray-200/90 shadow-[0_14px_34px_rgba(15,23,42,0.14)] p-1.5 z-40">
+                      {SORT_OPTIONS.map((opt) => {
+                        const selected = sortBy === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => {
+                              setSortBy(opt.id);
+                              setSortOpen(false);
+                            }}
+                            className={`w-full px-3 py-2 rounded-xl text-left text-xs font-bold flex items-center justify-between transition cursor-pointer ${
+                              selected
+                                ? 'bg-blue-50 text-[#0b5cff]'
+                                : 'text-gray-700 hover:bg-gray-50'
+                            }`}
+                          >
+                            <span>{opt.label}</span>
+                            {selected && (
+                              <svg className="w-3.5 h-3.5 text-[#0b5cff]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.8}>
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                              </svg>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </>
+                )}
+              </div>
+
+              <div className="flex items-center bg-[#f4f7fc] p-1 rounded-xl shrink-0 h-10">
+                <button
+                  type="button"
+                  onClick={() => setViewMode('grid')}
+                  className={`w-8 h-8 rounded-lg flex items-center justify-center transition cursor-pointer ${viewMode === 'grid' ? 'bg-white text-[#0b5cff] shadow-2xs' : 'text-slate-400 hover:text-gray-700'}`}
+                  aria-label="Grid view"
+                >
+                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('scroll')}
+                  className={`w-8 h-8 rounded-lg flex items-center justify-center transition cursor-pointer ${viewMode === 'scroll' ? 'bg-white text-[#0b5cff] shadow-2xs' : 'text-slate-400 hover:text-gray-700'}`}
+                  aria-label="Carousel view"
+                >
+                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="mb-5 rounded-2xl bg-white border border-gray-200/80 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center justify-between text-xs font-bold mb-1.5">
+              <span className="flex items-center gap-2 text-gray-800">
+                <svg className="w-4 h-4 text-[#0b5cff] shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v13m0-13V6a2 2 0 112 2h-2zm0 0V5.5A2.5 2.5 0 109.5 8H12zm-7 4h14M5 12a2 2 0 110-4h14a2 2 0 110 4M5 12v7a2 2 0 002 2h10a2 2 0 002-2v-7" />
+                </svg>
+                {remainingForFreebie > 0
+                  ? `Add ₹${remainingForFreebie} more from Zippy Cafe for a complimentary Choco-Chip Cookie`
+                  : 'Complimentary Choco-Chip Cookie unlocked with your Cafe order'}
+              </span>
+              <span className="text-[#0b5cff] tabular-nums ml-2 shrink-0">{freebieProgress}%</span>
+            </div>
+            <div className="w-full h-1.5 bg-gray-100 rounded-full overflow-hidden">
+              <div
+                className="h-full bg-[#0b5cff] rounded-full transition-all duration-500"
+                style={{ width: `${freebieProgress}%` }}
+              />
+            </div>
+          </div>
+
+          {cafeCartCount > 0 && onOpenCart && (
+            <button
+              type="button"
+              onClick={onOpenCart}
+              className="px-4 py-2 rounded-xl bg-[#0b5cff] hover:bg-blue-700 text-white text-xs font-bold transition cursor-pointer shrink-0 flex items-center justify-center gap-2 tabular-nums"
+            >
+              <span>Cafe Bag ({cafeCartCount}) · ₹{cafeCartTotal}</span>
+              <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+              </svg>
+            </button>
+          )}
+        </div>
+
+        <div className="mb-6">
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="text-xs sm:text-sm font-extrabold text-[#0f172a] flex items-center gap-2">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#0b5cff]" />
+              Coffee, Tea & Bread Combos
+            </h3>
+            <span className="text-[11px] font-semibold text-slate-400">One-tap pairing</span>
+          </div>
+
+          <div className="flex overflow-x-auto sm:grid sm:grid-cols-2 lg:grid-cols-4 gap-3 hide-scroll pb-1 sm:pb-0">
+            {CAFE_COMBOS.map((combo) => (
+              <div
+                key={combo.id}
+                className="min-w-[270px] sm:min-w-0 rounded-2xl bg-white border border-gray-200/80 hover:border-[#0b5cff] p-3 flex items-center gap-3 transition shadow-2xs shrink-0"
+              >
+                <img
+                  src={combo.img}
+                  alt={combo.title}
+                  loading="lazy"
+                  onError={(e) => {
+                    e.currentTarget.src = 'https://images.unsplash.com/photo-1509440159596-0249088772ff?auto=format&fit=crop&w=300&q=80';
+                  }}
+                  className="w-14 h-14 rounded-xl object-cover shrink-0 border border-gray-100"
+                />
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-1.5 mb-0.5">
+                    <span className="text-[9px] font-extrabold uppercase tracking-wider bg-blue-50 text-[#0b5cff] px-1.5 py-0.5 rounded">
+                      {combo.badge}
+                    </span>
+                    <span className="text-[10px] text-gray-400 line-through tabular-nums">₹{combo.mrp}</span>
+                  </div>
+                  <p className="text-[13px] font-bold text-[#0f172a] truncate leading-tight">{combo.title}</p>
+                  <p className="text-[11px] text-slate-500 truncate mt-0.5">{combo.subtitle}</p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => handleAddCombo(combo)}
+                  className="px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-[#0b5cff] text-[#0b5cff] hover:text-white border border-blue-200 text-xs font-extrabold transition cursor-pointer shrink-0 tabular-nums"
+                >
+                  + ₹{combo.price}
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="space-y-3 mb-5">
+          <div className="flex items-center gap-2 overflow-x-auto hide-scroll pb-0.5">
+            {TABS.map((tab) => {
+              const active = activeTab === tab;
+              return (
+                <button
+                  key={tab}
+                  type="button"
+                  onClick={() => setActiveTab(tab)}
+                  className={`whitespace-nowrap px-3.5 py-2 rounded-full text-xs font-bold transition cursor-pointer border shrink-0 ${
+                    active
+                      ? 'bg-[#0b5cff] text-white border-[#0b5cff] shadow-[0_4px_12px_rgba(11,92,255,0.22)]'
+                      : 'bg-white text-slate-600 border-gray-200/90 hover:border-[#0b5cff] hover:text-[#0b5cff]'
+                  }`}
+                >
+                  {tab}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 overflow-x-auto hide-scroll">
+              {QUICK_FILTERS.map((qf) => {
+                const active = quickFilter === qf.id;
+                return (
+                  <button
+                    key={qf.id}
+                    type="button"
+                    onClick={() => setQuickFilter(active ? 'NONE' : qf.id)}
+                    className={`whitespace-nowrap px-3 py-1.5 rounded-lg text-[11px] font-bold border transition cursor-pointer shrink-0 ${
+                      active
+                        ? 'bg-[#0f172a] border-[#0f172a] text-white'
+                        : 'bg-white border-gray-200/90 text-slate-600 hover:border-gray-300'
+                    }`}
+                  >
+                    {qf.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <span className="hidden sm:inline text-[11px] font-semibold text-slate-400 tabular-nums">
+                {visibleItems.length} {visibleItems.length === 1 ? 'item' : 'items'}
+              </span>
+              {hasFiltersActive && (
+                <button
+                  type="button"
+                  onClick={resetAllFilters}
+                  className="text-[11px] font-bold text-rose-600 hover:text-rose-700 px-2 py-1 cursor-pointer"
+                >
+                  Reset
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {visibleItems.length === 0 ? (
+          <div className="rounded-2xl bg-white border border-gray-200/80 py-14 px-4 text-center">
+            <p className="text-sm font-bold text-[#0f172a]">No cafe items match your filter</p>
+            <p className="text-xs text-slate-500 mt-1 mb-4">Reset filters to explore the full Zippy Cafe menu.</p>
+            <button
+              type="button"
+              onClick={resetAllFilters}
+              className="px-4 py-2 rounded-xl bg-[#0b5cff] text-white text-xs font-bold cursor-pointer"
+            >
+              Reset Menu
+            </button>
+          </div>
+        ) : (
+          <div
+            className={
+              viewMode === 'scroll'
+                ? 'flex overflow-x-auto snap-x hide-scroll gap-3.5 pb-3'
+                : 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-3.5 pb-2'
+            }
+          >
+            {visibleItems.map((item) => {
+              const cafeId = item.id;
+              const cafeProduct = { id: cafeId, title: item.n, price: item.p, imagePath: item.i, category: 'Cafe' };
+              const cartItem = cart.find((c) => (c._id || c.id) === cafeId);
+              const isFav = favorites.includes(cafeId);
+
+              return (
+                <div
+                  key={cafeId}
+                  className={`${
+                    viewMode === 'scroll' ? 'min-w-[180px] w-[180px] md:min-w-[205px] md:w-[205px] snap-start shrink-0' : 'w-full'
+                  } bg-white rounded-2xl border border-gray-200/80 hover:border-[#0b5cff] hover:shadow-[0_10px_24px_-10px_rgba(15,23,42,0.12)] transition-all duration-200 group flex flex-col overflow-hidden`}
+                >
+                  <div
+                    onClick={() => openCustomizer(item)}
+                    className="h-32 md:h-36 w-full overflow-hidden relative bg-gray-100 cursor-pointer"
+                  >
+                    <img
+                      src={item.i}
+                      alt={item.n}
+                      loading="lazy"
+                      onError={(e) => {
+                        e.currentTarget.src = 'https://images.unsplash.com/photo-1509440159596-0249088772ff?auto=format&fit=crop&w=500&q=80';
+                      }}
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-black/15" />
+
+                    <div className="absolute top-2 left-2 flex items-center gap-1.5">
+                      <span className="w-4 h-4 rounded-[4px] bg-white/95 border border-emerald-600 flex items-center justify-center shrink-0">
+                        <span className="w-2 h-2 rounded-full bg-emerald-600" />
+                      </span>
+                      {item.tag && (
+                        <span className="bg-white/95 text-[#0f172a] text-[9px] font-extrabold uppercase tracking-wider px-1.5 py-0.5 rounded shadow-2xs">
+                          {item.tag}
+                        </span>
+                      )}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={(e) => toggleFavorite(e, cafeId)}
+                      className={`absolute top-2 right-2 w-7 h-7 rounded-full flex items-center justify-center backdrop-blur-sm transition cursor-pointer ${
+                        isFav ? 'bg-rose-500 text-white' : 'bg-white/90 text-gray-500 hover:text-rose-500'
+                      }`}
+                      aria-label="Save favorite"
+                    >
+                      <svg className="w-3.5 h-3.5" fill={isFav ? 'currentColor' : 'none'} viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
+                      </svg>
+                    </button>
+
+                    <div className="absolute bottom-2 left-2 right-2 flex items-center justify-between">
+                      <span className="inline-flex items-center gap-1 bg-white/95 text-[#0f172a] text-[10px] font-bold px-1.5 py-0.5 rounded-md shadow-2xs">
+                        <svg className="w-2.5 h-2.5 text-amber-500" fill="currentColor" viewBox="0 0 20 20">
+                          <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
+                        </svg>
+                        {item.rating}
+                        <span className="text-slate-400 font-medium">({item.reviews})</span>
+                      </span>
+                      <span className="text-[10px] font-bold text-white bg-black/60 backdrop-blur-sm px-1.5 py-0.5 rounded-md">
+                        {item.etaMins}m
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="p-3 flex-1 flex flex-col justify-between">
+                    <div>
+                      <h4 className="text-[13px] font-bold text-[#0f172a] truncate leading-snug">
+                        {item.n}
+                      </h4>
+                      <p className="text-[11px] font-medium text-slate-500 truncate mt-0.5">
+                        {item.meta}
+                      </p>
+                      <div className="flex items-center justify-between mt-1.5">
+                        <span className="text-[10px] font-semibold text-slate-400">{item.kcal} kcal</span>
+                        <button
+                          type="button"
+                          onClick={() => openCustomizer(item)}
+                          className="text-[10px] font-bold text-[#0b5cff] hover:text-blue-700 cursor-pointer"
+                        >
+                          Customise
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="flex justify-between items-center mt-2.5 pt-2.5 border-t border-gray-100">
+                      <div className="flex flex-col tabular-nums leading-none">
+                        <span className="font-extrabold text-[14px] text-[#0f172a]">₹{item.p}</span>
+                        <span className="text-[10px] font-medium text-slate-400 line-through mt-0.5">₹{item.mrp}</span>
+                      </div>
+
+                      {cartItem && cartItem.quantity > 0 ? (
+                        <div className="flex items-center bg-[#0b5cff] text-white rounded-lg h-7 px-0.5 shadow-xs">
+                          <button
+                            type="button"
+                            onClick={(e) => { e.stopPropagation(); removeFromCart(cafeId); }}
+                            className="w-6 h-full flex items-center justify-center hover:bg-white/15 rounded transition cursor-pointer"
+                          >
+                            <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
+                              <path strokeLinecap="round" strokeLinejoin="round" d="M20 12H4" />
+                            </svg>
+                          </button>
+                          <span className="w-5 text-center text-xs font-bold tabular-nums">
+                            {cartItem.quantity}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={(e) => { e.stopPropagation(); addToCart(cafeProduct); }}
+                            className="w-6 h-full flex items-center justify-center hover:bg-white/15 rounded transition cursor-pointer"
+                          >
+                            <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
+                              <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
+                            </svg>
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={(e) => { e.stopPropagation(); addToCart(cafeProduct); }}
+                          className="bg-blue-50 hover:bg-[#0b5cff] text-[#0b5cff] hover:text-white border border-blue-200 text-[11px] font-extrabold px-3 rounded-lg transition cursor-pointer h-7 flex items-center gap-1"
+                        >
+                          <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.8}>
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
+                          </svg>
+                          ADD
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {customizingItem && (
+        <div
+          className="fixed inset-0 z-[9999] bg-slate-950/55 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onClick={() => setCustomizingItem(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full sm:max-w-md bg-white border border-gray-200 rounded-t-3xl sm:rounded-3xl overflow-hidden shadow-2xl text-[#0f172a]"
+          >
+            <div className="p-4 border-b border-gray-100 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <img
+                  src={customizingItem.i}
+                  alt={customizingItem.n}
+                  className="w-12 h-12 rounded-xl object-cover shrink-0 border border-gray-200"
+                />
+                <div className="min-w-0">
+                  <h4 className="text-sm font-extrabold text-[#0f172a] truncate">{customizingItem.n}</h4>
+                  <p className="text-[11px] text-slate-500 truncate">{customizingItem.meta}</p>
+                  <div className="flex items-center gap-2 mt-1 text-[10px] font-bold text-slate-400">
+                    <span>{customizingItem.kcal} kcal</span>
+                    <span>·</span>
+                    <span>{customizingItem.etaMins} min prep</span>
+                    <span>·</span>
+                    <span className="text-amber-600">{customizingItem.rating} rated</span>
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCustomizingItem(null)}
+                className="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center text-gray-600 cursor-pointer shrink-0"
+              >
+                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+
+            <div className="p-4 space-y-4 max-h-[65dvh] overflow-y-auto">
+              <div>
+                <p className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Portion Size</p>
+                <div className="grid grid-cols-2 gap-2">
+                  {[
+                    { label: 'Regular', extra: 'Included' },
+                    { label: 'Large', extra: '+₹40' },
+                  ].map((opt) => (
+                    <button
+                      key={opt.label}
+                      type="button"
+                      onClick={() => setCustomSize(opt.label)}
+                      className={`p-2.5 rounded-xl border text-left transition cursor-pointer flex items-center justify-between ${
+                        customSize === opt.label
+                          ? 'bg-blue-50 border-[#0b5cff] text-[#0b5cff]'
+                          : 'bg-[#f4f7fc] border-gray-200 text-gray-700 hover:border-gray-300'
+                      }`}
+                    >
+                      <span className="text-xs font-bold">{opt.label}</span>
+                      <span className="text-[11px] font-semibold opacity-80">{opt.extra}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <p className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">
+                  {customizingItem.type === 'drink' ? 'Milk Preference' : 'Add-On Spread / Dip'}
+                </p>
+                <div className="grid grid-cols-3 gap-2">
+                  {(customizingItem.type === 'drink'
+                    ? [
+                        { label: 'Standard', extra: 'Free' },
+                        { label: 'Oat Milk', extra: '+₹30' },
+                        { label: 'Almond Milk', extra: '+₹35' },
+                      ]
+                    : [
+                        { label: 'Standard', extra: 'Free' },
+                        { label: 'Extra Butter / Cheese', extra: '+₹30' },
+                        { label: 'Belgian Choco Dip', extra: '+₹35' },
+                      ]
+                  ).map((opt) => (
+                    <button
+                      key={opt.label}
+                      type="button"
+                      onClick={() => setCustomAddon(opt.label)}
+                      className={`p-2.5 rounded-xl border text-left transition cursor-pointer ${
+                        customAddon === opt.label
+                          ? 'bg-blue-50 border-[#0b5cff] text-[#0b5cff]'
+                          : 'bg-[#f4f7fc] border-gray-200 text-gray-700 hover:border-gray-300'
+                      }`}
+                    >
+                      <span className="text-[11px] font-bold block leading-tight">{opt.label}</span>
+                      <span className="text-[10px] opacity-75 mt-0.5 block">{opt.extra}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <p className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">
+                  {customizingItem.type === 'drink' ? 'Sugar Level' : 'Serving Preference'}
+                </p>
+                <div className="grid grid-cols-3 gap-2">
+                  {(customizingItem.type === 'drink'
+                    ? ['Normal', 'Less Sugar', 'No Sugar']
+                    : ['Normal', 'Extra Warm', 'Crispy']
+                  ).map((lvl) => (
+                    <button
+                      key={lvl}
+                      type="button"
+                      onClick={() => setCustomLevel(lvl)}
+                      className={`py-2 px-2 rounded-xl border text-xs font-bold transition cursor-pointer ${
+                        customLevel === lvl
+                          ? 'bg-blue-50 border-[#0b5cff] text-[#0b5cff]'
+                          : 'bg-[#f4f7fc] border-gray-200 text-gray-700 hover:border-gray-300'
+                      }`}
+                    >
+                      {lvl}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <p className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">
+                  Preparation Note (Optional)
+                </p>
+                <input
+                  type="text"
+                  maxLength={60}
+                  value={customNote}
+                  onChange={(e) => setCustomNote(e.target.value)}
+                  placeholder={customizingItem.type === 'drink' ? 'e.g. Extra hot, less ice...' : 'e.g. Extra crispy, no oregano...'}
+                  className="w-full h-10 bg-[#f4f7fc] border border-gray-200 focus:border-[#0b5cff] focus:bg-white rounded-xl px-3 text-xs font-semibold text-gray-900 placeholder-slate-400 outline-none transition"
+                />
+              </div>
+            </div>
+
+            <div className="p-4 border-t border-gray-100 bg-[#f8fafc]">
+              <button
+                type="button"
+                onClick={handleConfirmCustomAdd}
+                className="w-full py-3 rounded-xl bg-[#0b5cff] hover:bg-blue-700 text-white text-sm font-bold transition cursor-pointer flex items-center justify-between px-4 tabular-nums"
+              >
+                <span>Add Customised Item</span>
+                <span>₹{customizingItem.p + getCustomExtraPrice()}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </section>
   );
 }
 
