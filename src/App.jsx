@@ -5163,7 +5163,7 @@ function ZippyCafeSection({ cart = [], addToCart, removeFromCart, onOpenCart }) 
               </div>
             </div>
 
-            <div className="px-4 pt-3 pb-24 sm:pb-4 border-t border-gray-100 bg-[#f8fafc] shrink-0">
+            <div className="px-4 pt-3 pb-32 sm:pb-4 border-t border-gray-100 bg-[#f8fafc] shrink-0">
               <button
                 type="button"
                 onClick={handleConfirmCustomAdd}
