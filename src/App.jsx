@@ -217,7 +217,7 @@ function LiquidGlassMobileNav({
   const activeLightX = isDragging ? lightX : activeIdx * slotWidthPct + slotWidthPct / 2;
 
   return (
-    <div className="md:hidden fixed bottom-4 inset-x-4 z-[9999] flex justify-center pointer-events-none select-none">
+    <div className="md:hidden fixed bottom-6 inset-x-4 z-[9999] flex justify-center pointer-events-none select-none">
       <style>{`
         .zippy-clear-glass {
           background: linear-gradient(
@@ -3626,7 +3626,7 @@ function ProductDetailView({ product, addToCart, cart, removeFromCart, setView, 
   const imgSrc = resolveImg(product.imagePath);
 
   return (
-    <div className="min-h-screen bg-[#f5f7fb] pb-28 md:pb-14 relative z-0 selection:bg-blue-100 selection:text-blue-900">
+    <div className="min-h-screen bg-[#f5f7fb] pb-10 md:pb-14 relative z-0 selection:bg-blue-100 selection:text-blue-900">
       {toast && (
         <div className="fixed top-5 left-1/2 -translate-x-1/2 z-[130] px-4 py-2.5 rounded-xl shadow-[0_16px_40px_rgba(17,24,39,0.16)] text-xs font-semibold flex items-center gap-2 border border-gray-200 text-gray-900 bg-white whitespace-nowrap">
           <span className="w-5 h-5 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center shrink-0">
@@ -4411,42 +4411,6 @@ function ProductDetailView({ product, addToCart, cart, removeFromCart, setView, 
               </div>
             </div>
           </div>
-        </div>
-      </div>
-
-      <div className="fixed bottom-0 inset-x-0 md:hidden bg-white/95 backdrop-blur-md border-t border-gray-200 px-3.5 py-2.5 z-40 flex items-center justify-between gap-2.5 shadow-[0_-8px_30px_rgba(0,0,0,0.06)]">
-        <div className="shrink-0">
-          <p className="text-[10px] font-semibold text-gray-400 uppercase leading-none">Price</p>
-          <div className="flex items-baseline gap-1 mt-0.5">
-            <span className="text-lg font-extrabold text-gray-900">₹{inrPrice}</span>
-            <span className="text-[11px] font-medium text-gray-400 line-through">₹{mrp}</span>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 flex-1 justify-end">
-          {currentQty === 0 ? (
-            <button onClick={() => addToCart(product)} className="px-3.5 py-2.5 rounded-xl font-bold text-xs bg-blue-50 text-[#0b5cff] border border-blue-200 cursor-pointer shrink-0">
-              Add to Cart
-            </button>
-          ) : (
-            <div className="flex items-center gap-2 px-2.5 py-2 rounded-xl bg-blue-50 border border-blue-200 text-[#0b5cff] shrink-0">
-              <button onClick={() => removeFromCart(productId)} className="cursor-pointer">
-                <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.8}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M20 12H4" />
-                </svg>
-              </button>
-              <span className="text-xs font-extrabold">{currentQty}</span>
-              <button onClick={() => addToCart(product)} className="cursor-pointer">
-                <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.8}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
-                </svg>
-              </button>
-            </div>
-          )}
-
-          <button onClick={handleBuyNow} className="flex-1 max-w-[140px] py-2.5 px-3 rounded-xl font-bold text-xs bg-[#0b5cff] text-white shadow-sm cursor-pointer">
-            Buy Now
-          </button>
         </div>
       </div>
     </div>
