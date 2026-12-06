@@ -2,12 +2,12 @@ import { initializeApp } from "firebase/app";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut } from "firebase/auth";
 
 const firebaseConfig = {
-  apiKey: "AIzaSyDZ7_C9jzq9xelPu1jbuylby6VuWTGSnIU",
-  authDomain: "zippy-app-a5e6b.firebaseapp.com",
-  projectId: "zippy-app-a5e6b",
-  storageBucket: "zippy-app-a5e6b.firebasestorage.app",
-  messagingSenderId: "307902699049",
-  appId: "1:307902699049:web:e4573aedc413b704372e38"
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
+  appId: import.meta.env.VITE_FIREBASE_APP_ID,
 };
 
 const app = initializeApp(firebaseConfig);
@@ -23,7 +23,7 @@ export const signInWithGoogle = async () => {
     phone: gUser.phoneNumber || "",
     photo: gUser.photoURL || "",
     uid: gUser.uid,
-    provider: "google"
+    provider: "google",
   };
 };
 
