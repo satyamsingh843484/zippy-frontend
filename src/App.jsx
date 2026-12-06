@@ -498,7 +498,7 @@ export default function App() {
 
       {/* --- AUTH MODAL --- */}
       {isAuthOpen && (
-        <div className="fixed inset-0 z-[70] flex justify-center items-center bg-black/50 backdrop-blur-sm px-4">
+        <div className="fixed inset-0 z-[99999] bg-[#0f172a]/95 backdrop-blur-md flex items-center justify-center p-4 overflow-hidden">
           <div className="absolute inset-0" onClick={() => setIsAuthOpen(false)}></div>
           <div className="relative w-full max-w-[800px] bg-white rounded-[2rem] shadow-2xl flex flex-col md:flex-row overflow-hidden animate-fade-in-up z-10 border border-gray-100">
             <button onClick={() => setIsAuthOpen(false)} className="absolute top-4 right-4 bg-gray-100 p-2 rounded-full text-gray-500 hover:bg-gray-200 hover:text-black transition cursor-pointer z-20">
@@ -6215,22 +6215,101 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
 }
 
 /* =========================================
-   AUTH MODAL COMPONENT (GOOGLE + REAL PHONE OTP)
+   AUTH MODAL COMPONENT (SIGN IN / SIGN UP + GOOGLE + PHONE OTP)
 ========================================= */
 function AuthComponent({ onLogin }) {
+  const PHONE_EMAIL_CLIENT_ID = '16360123981617598702';
+
+  const [authMode, setAuthMode] = useState('login'); // 'login' | 'signup'
   const [role, setRole] = useState('CUSTOMER');
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [phoneReady, setPhoneReady] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
+  const phoneBtnContainerRef = React.useRef(null);
   const roleRef = React.useRef(role);
+
   useEffect(() => {
     roleRef.current = role;
   }, [role]);
 
-  const syncWithBackend = async ({ email, password, displayName, phoneNumber = '', photo = '' }) => {
+  // Lock background page scroll while auth modal is open
+  useEffect(() => {
+    const prevBodyOverflow = document.body.style.overflow;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    const prevTouchAction = document.body.style.touchAction;
+
+    document.body.style.overflow = 'hidden';
+    document.documentElement.style.overflow = 'hidden';
+    document.body.style.touchAction = 'none';
+
+    return () => {
+      document.body.style.overflow = prevBodyOverflow;
+      document.documentElement.style.overflow = prevHtmlOverflow;
+      document.body.style.touchAction = prevTouchAction;
+    };
+  }, []);
+
+  const syncWithBackend = async ({
+    userEmail,
+    userPassword,
+    displayName,
+    phoneNumber = '',
+    photo = '',
+    mode = 'auto',
+  }) => {
     try {
+      if (mode === 'login') {
+        const loginRes = await fetch(
+          `${API_URL}/auth/login?email=${encodeURIComponent(userEmail)}&password=${encodeURIComponent(userPassword)}`,
+          { method: 'POST' }
+        );
+        if (loginRes.ok) {
+          const userData = await loginRes.json();
+          onLogin({ ...userData, phone: phoneNumber || userData.phone, photo: photo || userData.photo });
+          return;
+        }
+        setErrorMsg('Invalid email or password. Try again or create a new account.');
+        return;
+      }
+
+      if (mode === 'signup') {
+        const regRes = await fetch(`${API_URL}/auth/register`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name: displayName || 'Zippy User',
+            email: userEmail,
+            role: roleRef.current,
+            password: userPassword,
+          }),
+        });
+
+        if (!regRes.ok) {
+          setErrorMsg('An account with this email may already exist. Try signing in.');
+          return;
+        }
+
+        const newLoginRes = await fetch(
+          `${API_URL}/auth/login?email=${encodeURIComponent(userEmail)}&password=${encodeURIComponent(userPassword)}`,
+          { method: 'POST' }
+        );
+        if (newLoginRes.ok) {
+          const userData = await newLoginRes.json();
+          onLogin({ ...userData, phone: phoneNumber || userData.phone, photo: photo || userData.photo });
+          return;
+        }
+        setErrorMsg('Account created, but auto-login failed. Please sign in.');
+        return;
+      }
+
+      // Auto mode for Google & Phone OTP (login if exists, otherwise register + login)
       const loginRes = await fetch(
-        `${API_URL}/auth/login?email=${encodeURIComponent(email)}&password=${encodeURIComponent(password)}`,
+        `${API_URL}/auth/login?email=${encodeURIComponent(userEmail)}&password=${encodeURIComponent(userPassword)}`,
         { method: 'POST' }
       );
 
@@ -6245,15 +6324,15 @@ function AuthComponent({ onLogin }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name: displayName || 'Zippy User',
-          email,
+          email: userEmail,
           role: roleRef.current,
-          password,
+          password: userPassword,
         }),
       });
 
       if (regRes.ok) {
         const newLoginRes = await fetch(
-          `${API_URL}/auth/login?email=${encodeURIComponent(email)}&password=${encodeURIComponent(password)}`,
+          `${API_URL}/auth/login?email=${encodeURIComponent(userEmail)}&password=${encodeURIComponent(userPassword)}`,
           { method: 'POST' }
         );
         if (newLoginRes.ok) {
@@ -6270,10 +6349,12 @@ function AuthComponent({ onLogin }) {
     }
   };
 
+  // Load Phone.Email OTP script into hidden container
   useEffect(() => {
     const script = document.createElement('script');
     script.src = 'https://www.phone.email/sign_in_button_v1.js';
     script.async = true;
+    script.onload = () => setPhoneReady(true);
     document.body.appendChild(script);
 
     window.phoneEmailListener = async (userObj) => {
@@ -6290,10 +6371,11 @@ function AuthComponent({ onLogin }) {
           : 'Zippy User';
 
         await syncWithBackend({
-          email: `${rawPhone}@zippy.com`,
-          password: rawPhone,
+          userEmail: `${rawPhone}@zippy.com`,
+          userPassword: rawPhone,
           displayName: fullName,
           phoneNumber: fullPhone,
+          mode: 'auto',
         });
       } catch (err) {
         console.error('Phone OTP Error:', err);
@@ -6311,6 +6393,29 @@ function AuthComponent({ onLogin }) {
     };
   }, []);
 
+  const handleEmailSubmit = async (e) => {
+    e.preventDefault();
+    setErrorMsg('');
+
+    if (!email.trim() || !password.trim()) {
+      setErrorMsg('Please enter your email and password.');
+      return;
+    }
+    if (authMode === 'signup' && password.length < 6) {
+      setErrorMsg('Password must be at least 6 characters.');
+      return;
+    }
+
+    setLoading(true);
+    await syncWithBackend({
+      userEmail: email.trim().toLowerCase(),
+      userPassword: password,
+      displayName: name.trim() || 'Zippy User',
+      mode: authMode,
+    });
+    setLoading(false);
+  };
+
   const handleGoogleLogin = async () => {
     try {
       setLoading(true);
@@ -6318,11 +6423,12 @@ function AuthComponent({ onLogin }) {
       const gUser = await signInWithGoogle();
 
       await syncWithBackend({
-        email: gUser.email,
-        password: gUser.uid,
+        userEmail: gUser.email,
+        userPassword: gUser.uid,
         displayName: gUser.name,
         phoneNumber: gUser.phone || '',
         photo: gUser.photo || '',
+        mode: 'auto',
       });
     } catch (err) {
       console.error('Google Login Error:', err);
@@ -6332,95 +6438,243 @@ function AuthComponent({ onLogin }) {
     }
   };
 
+  const handlePhoneButtonClick = () => {
+    setErrorMsg('');
+    const realBtn = phoneBtnContainerRef.current?.querySelector('button');
+    if (realBtn) {
+      realBtn.click();
+    } else {
+      setErrorMsg('Mobile OTP is still loading. Please tap again in a second.');
+    }
+  };
+
+  const switchMode = (nextMode) => {
+    setAuthMode(nextMode);
+    setErrorMsg('');
+  };
+
   return (
     <>
-      <div className="hidden md:flex flex-col w-2/5 bg-[#0b5cff] p-10 text-white justify-center relative overflow-hidden">
-        <div className="absolute top-0 left-0 w-full h-full bg-[url('https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=400&q=80')] opacity-20 bg-cover bg-center mix-blend-overlay"></div>
+      <div className="hidden md:flex flex-col w-2/5 bg-gradient-to-br from-[#0b5cff] via-[#0947cc] to-[#072f8f] p-10 text-white justify-between relative overflow-hidden">
+        <div className="absolute inset-0 bg-[url('https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=500&q=80')] opacity-15 bg-cover bg-center mix-blend-overlay pointer-events-none" />
+
         <div className="relative z-10">
-          <h1 className="text-5xl font-black tracking-tighter mb-4 drop-shadow-md">zippy</h1>
-          <h2 className="text-3xl font-black leading-tight mb-2 drop-shadow-md">
-            Groceries in<br />
-            <span className="text-yellow-300">10 Minutes</span>
+          <span className="inline-flex items-center gap-1.5 bg-white/15 backdrop-blur-md border border-white/20 px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+            10-Min Express Delivery
+          </span>
+        </div>
+
+        <div className="relative z-10 my-auto">
+          <h1 className="text-5xl font-black tracking-tighter mb-3">zippy</h1>
+          <h2 className="text-2xl font-extrabold leading-snug mb-3">
+            Groceries & Cafe<br />
+            <span className="text-blue-200">Delivered in Minutes</span>
           </h2>
-          <p className="text-xs text-blue-100 font-medium mt-3">
-            Fast, verified login with Google or Mobile OTP.
+          <p className="text-xs text-blue-100/85 font-medium leading-relaxed">
+            One account for instant checkout, live order tracking, and saved addresses.
           </p>
+        </div>
+
+        <div className="relative z-10 flex items-center gap-4 text-[11px] font-semibold text-blue-100/80">
+          <span>Verified OTP</span>
+          <span>·</span>
+          <span>Google Sign-In</span>
+          <span>·</span>
+          <span>100% Secure</span>
         </div>
       </div>
 
-      <div className="w-full md:w-3/5 p-6 md:p-10 flex flex-col justify-center bg-white relative">
-        <div className="text-center mb-6">
-          <span className="inline-block bg-blue-50 text-[#0b5cff] text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-md mb-2">
-            Verified Access
-          </span>
-          <h3 className="text-2xl md:text-3xl font-black text-[#0f172a] tracking-tight">
-            Get Started
-          </h3>
-          <p className="text-xs md:text-sm text-slate-500 font-semibold mt-1">
-            Sign in with Google or your mobile number
-          </p>
-        </div>
-
+      <div className="w-full md:w-3/5 p-6 sm:p-8 md:p-10 flex flex-col justify-center bg-white relative max-h-[88dvh] overflow-y-auto overscroll-contain">
         <div className="mb-5">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2 text-center">
-            Continue as
-          </p>
-          <div className="grid grid-cols-2 gap-2 bg-[#f4f7fc] p-1 rounded-xl border border-gray-200/80">
-            {[
-              { id: 'CUSTOMER', label: 'Customer' },
-              { id: 'SELLER', label: 'Partner' },
-            ].map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setRole(item.id)}
-                className={`py-2 rounded-lg text-xs font-extrabold transition cursor-pointer ${
-                  role === item.id
-                    ? 'bg-white text-[#0b5cff] shadow-xs border border-gray-200/70'
-                    : 'text-slate-500 hover:text-gray-800'
-                }`}
-              >
-                {item.label}
-              </button>
-            ))}
+          <div className="inline-flex bg-[#f4f7fc] p-1 rounded-xl border border-gray-200/80 mb-4">
+            <button
+              type="button"
+              onClick={() => switchMode('login')}
+              className={`px-4 py-1.5 rounded-lg text-xs font-extrabold transition cursor-pointer ${
+                authMode === 'login'
+                  ? 'bg-white text-[#0b5cff] shadow-xs border border-gray-200/70'
+                  : 'text-slate-500 hover:text-gray-800'
+              }`}
+            >
+              Sign In
+            </button>
+            <button
+              type="button"
+              onClick={() => switchMode('signup')}
+              className={`px-4 py-1.5 rounded-lg text-xs font-extrabold transition cursor-pointer ${
+                authMode === 'signup'
+                  ? 'bg-white text-[#0b5cff] shadow-xs border border-gray-200/70'
+                  : 'text-slate-500 hover:text-gray-800'
+              }`}
+            >
+              Create Account
+            </button>
           </div>
+
+          <h3 className="text-2xl font-black text-[#0f172a] tracking-tight leading-tight">
+            {authMode === 'login' ? 'Welcome back' : 'Create your Zippy account'}
+          </h3>
+          <p className="text-xs text-slate-500 font-medium mt-1">
+            {authMode === 'login'
+              ? 'Sign in with email, Google, or your mobile number.'
+              : 'Get started in seconds for 10-minute deliveries.'}
+          </p>
         </div>
 
         {errorMsg && (
-          <div className="mb-4 p-3 rounded-xl bg-red-50 border border-red-200 text-xs font-semibold text-red-600 text-center">
+          <div className="mb-4 p-3 rounded-xl bg-red-50 border border-red-200 text-xs font-semibold text-red-600">
             {errorMsg}
           </div>
         )}
 
-        <div className="space-y-4">
+        <form onSubmit={handleEmailSubmit} className="space-y-3">
+          {authMode === 'signup' && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <input
+                type="text"
+                required
+                placeholder="Full Name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                className="w-full h-11 bg-[#f4f7fc] border border-gray-200/90 focus:border-[#0b5cff] focus:bg-white rounded-xl px-3.5 text-xs font-semibold text-[#0f172a] placeholder-slate-400 outline-none transition"
+              />
+              <div className="grid grid-cols-2 gap-1 bg-[#f4f7fc] p-1 rounded-xl border border-gray-200/90 h-11">
+                {[
+                  { id: 'CUSTOMER', label: 'Customer' },
+                  { id: 'SELLER', label: 'Partner' },
+                ].map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setRole(item.id)}
+                    className={`rounded-lg text-[11px] font-extrabold transition cursor-pointer ${
+                      role === item.id
+                        ? 'bg-white text-[#0b5cff] shadow-2xs'
+                        : 'text-slate-500 hover:text-gray-800'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <input
+            type="email"
+            required
+            placeholder="Email address"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            className="w-full h-11 bg-[#f4f7fc] border border-gray-200/90 focus:border-[#0b5cff] focus:bg-white rounded-xl px-3.5 text-xs font-semibold text-[#0f172a] placeholder-slate-400 outline-none transition"
+          />
+
+          <div className="relative">
+            <input
+              type={showPassword ? 'text' : 'password'}
+              required
+              placeholder={authMode === 'signup' ? 'Create password (min 6 chars)' : 'Password'}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="w-full h-11 bg-[#f4f7fc] border border-gray-200/90 focus:border-[#0b5cff] focus:bg-white rounded-xl pl-3.5 pr-14 text-xs font-semibold text-[#0f172a] placeholder-slate-400 outline-none transition"
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword(!showPassword)}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-slate-400 hover:text-[#0b5cff] cursor-pointer"
+            >
+              {showPassword ? 'Hide' : 'Show'}
+            </button>
+          </div>
+
+          <button
+            type="submit"
+            disabled={loading}
+            className="w-full h-11 rounded-xl bg-[#0b5cff] hover:bg-blue-700 text-white text-xs font-extrabold tracking-wide transition cursor-pointer shadow-[0_8px_20px_rgba(11,92,255,0.25)] disabled:opacity-60"
+          >
+            {loading
+              ? 'Please wait...'
+              : authMode === 'login'
+              ? 'Sign In'
+              : 'Create Account'}
+          </button>
+        </form>
+
+        <div className="flex items-center gap-3 my-4">
+          <div className="h-px bg-gray-200 flex-1" />
+          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+            Or continue instantly with
+          </span>
+          <div className="h-px bg-gray-200 flex-1" />
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           <button
             type="button"
             disabled={loading}
             onClick={handleGoogleLogin}
-            className="w-full py-3.5 px-4 rounded-xl bg-white hover:bg-gray-50 border border-gray-300 text-[#0f172a] font-bold text-sm flex items-center justify-center gap-3 cursor-pointer transition shadow-2xs disabled:opacity-60"
+            className="w-full h-11 px-3.5 rounded-xl bg-white hover:bg-[#f4f7fc] border border-gray-200/90 text-[#0f172a] font-bold text-xs flex items-center justify-center gap-2 cursor-pointer transition shadow-2xs disabled:opacity-60"
           >
-            <svg className="w-5 h-5 shrink-0" viewBox="0 0 48 48">
+            <svg className="w-4 h-4 shrink-0" viewBox="0 0 48 48">
               <path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.6 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 8 3l5.7-5.7C34 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.7-.4-3.9z" />
               <path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 8 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z" />
               <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z" />
               <path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.7-.4-3.9z" />
             </svg>
-            <span>{loading ? 'Signing in...' : 'Continue with Google'}</span>
+            <span>Google</span>
           </button>
 
-          <div className="flex items-center gap-3">
-            <div className="h-px bg-gray-200 flex-1" />
-            <span className="text-[11px] font-bold text-slate-400 uppercase">OR</span>
-            <div className="h-px bg-gray-200 flex-1" />
-          </div>
-
-          <div className="flex justify-center">
-            <div
-              className="pe_signin_button"
-              data-client-id="16360123981617598702"
-            />
-          </div>
+          <button
+            type="button"
+            disabled={loading}
+            onClick={handlePhoneButtonClick}
+            className="w-full h-11 px-3.5 rounded-xl bg-white hover:bg-[#f4f7fc] border border-gray-200/90 text-[#0f172a] font-bold text-xs flex items-center justify-center gap-2 cursor-pointer transition shadow-2xs disabled:opacity-60"
+          >
+            <svg className="w-4 h-4 text-[#0b5cff] shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z" />
+            </svg>
+            <span>{phoneReady ? 'Mobile OTP' : 'Mobile OTP'}</span>
+          </button>
         </div>
+
+        {/* Hidden real Phone.Email button triggered by the styled button above */}
+        <div
+          ref={phoneBtnContainerRef}
+          className="sr-only"
+          aria-hidden="true"
+        >
+          <div
+            className="pe_signin_button"
+            data-client-id={PHONE_EMAIL_CLIENT_ID}
+          />
+        </div>
+
+        <p className="text-center text-xs font-medium text-slate-500 mt-5">
+          {authMode === 'login' ? (
+            <>
+              New to Zippy?{' '}
+              <button
+                type="button"
+                onClick={() => switchMode('signup')}
+                className="text-[#0b5cff] font-extrabold hover:underline cursor-pointer"
+              >
+                Create an account
+              </button>
+            </>
+          ) : (
+            <>
+              Already have an account?{' '}
+              <button
+                type="button"
+                onClick={() => switchMode('login')}
+                className="text-[#0b5cff] font-extrabold hover:underline cursor-pointer"
+              >
+                Sign in
+              </button>
+            </>
+          )}
+        </p>
       </div>
     </>
   );
