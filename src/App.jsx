@@ -1,4 +1,5 @@
 import React, { useState, useEffect, } from 'react';
+import { signInWithGoogle, logoutFirebase } from "./firebase";
 import { io } from 'socket.io-client';
 const HOST = window.location.hostname;
 const API_URL = `https://zippy-backend-vc4w.onrender.com/api`;
@@ -164,9 +165,14 @@ export default function App() {
   }
 };
 
-  const handleLogout = () => {
-    setUser(null); localStorage.removeItem('zippy_user'); setCart([]); setView('home');
-  };
+  const handleLogout = async () => {
+  await logoutFirebase();
+  setUser(null);
+  localStorage.removeItem("zippy_user");
+  localStorage.removeItem("user");
+  setView("home"); // Replace setView with your actual page state setter
+  window.scrollTo({ top: 0, behavior: "smooth" });
+};
   // ==========================================
   // EDIT AND DELETE LOGIC
   // ==========================================
@@ -5486,7 +5492,11 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
             alert("Payment Verification Failed!");
           }
         },
-        prefill: { name: user.name, email: user.email, contact: "9999999999" },
+        prefill: {
+  name: user?.name || "Zippy Customer",
+  email: user?.email || "customer@zippy.in",
+  contact: user?.phone || "9999999999",
+},
         theme: { color: "#0b5cff" }
       };
 
@@ -6205,83 +6215,212 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
 }
 
 /* =========================================
-   AUTH MODAL COMPONENT
+   AUTH MODAL COMPONENT (GOOGLE + REAL PHONE OTP)
 ========================================= */
 function AuthComponent({ onLogin }) {
-  const [step, setStep] = useState(1); 
-  const [phone, setPhone] = useState('');
-  const [otp, setOtp] = useState('');
-  const [generatedOtp, setGeneratedOtp] = useState('');
-  const [name, setName] = useState('');
   const [role, setRole] = useState('CUSTOMER');
+  const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
 
-  const sendOtp = (e) => {
-    e.preventDefault();
-    if (phone.length < 10) return alert("Please enter a valid 10-digit number");
-    const fakeOtp = Math.floor(1000 + Math.random() * 9000).toString();
-    setGeneratedOtp(fakeOtp);
-    alert(`[MOCK SMS] 📱 Your Zippy verification code is: ${fakeOtp}`);
-    setStep(2);
+  const roleRef = React.useRef(role);
+  useEffect(() => {
+    roleRef.current = role;
+  }, [role]);
+
+  const syncWithBackend = async ({ email, password, displayName, phoneNumber = '', photo = '' }) => {
+    try {
+      const loginRes = await fetch(
+        `${API_URL}/auth/login?email=${encodeURIComponent(email)}&password=${encodeURIComponent(password)}`,
+        { method: 'POST' }
+      );
+
+      if (loginRes.ok) {
+        const userData = await loginRes.json();
+        onLogin({ ...userData, phone: phoneNumber || userData.phone, photo: photo || userData.photo });
+        return;
+      }
+
+      const regRes = await fetch(`${API_URL}/auth/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: displayName || 'Zippy User',
+          email,
+          role: roleRef.current,
+          password,
+        }),
+      });
+
+      if (regRes.ok) {
+        const newLoginRes = await fetch(
+          `${API_URL}/auth/login?email=${encodeURIComponent(email)}&password=${encodeURIComponent(password)}`,
+          { method: 'POST' }
+        );
+        if (newLoginRes.ok) {
+          const userData = await newLoginRes.json();
+          onLogin({ ...userData, phone: phoneNumber || userData.phone, photo: photo || userData.photo });
+          return;
+        }
+      }
+
+      setErrorMsg('Could not sync account with server. Please try again.');
+    } catch (error) {
+      console.error('Auth Sync Error:', error);
+      setErrorMsg('Server unreachable. Check if your backend is running.');
+    }
   };
 
-  const verifyOtpAndLogin = async (e) => {
-    e.preventDefault();
-    if (otp !== generatedOtp) return alert("❌ Incorrect OTP! Please try again.");
-    const mockEmail = `${phone}@zippy.com`;
-    const mockPassword = phone; 
-    try {
-      const loginRes = await fetch(`${API_URL}/auth/login?email=${mockEmail}&password=${mockPassword}`, { method: 'POST' });
-      if (loginRes.ok) { onLogin(await loginRes.json()); } else {
-        const regRes = await fetch(`${API_URL}/auth/register`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: name || 'Zippy User', email: mockEmail, role: role, password: mockPassword }) });
-        if (regRes.ok) { const newLoginRes = await fetch(`${API_URL}/auth/login?email=${mockEmail}&password=${mockPassword}`, { method: 'POST' }); onLogin(await newLoginRes.json()); }
+  useEffect(() => {
+    const script = document.createElement('script');
+    script.src = 'https://www.phone.email/sign_in_button_v1.js';
+    script.async = true;
+    document.body.appendChild(script);
+
+    window.phoneEmailListener = async (userObj) => {
+      try {
+        setLoading(true);
+        setErrorMsg('');
+        const res = await fetch(userObj.user_json_url);
+        const data = await res.json();
+
+        const rawPhone = data.user_phone_number || '';
+        const fullPhone = `${data.user_country_code || ''}${rawPhone}`;
+        const fullName = data.user_first_name
+          ? `${data.user_first_name} ${data.user_last_name || ''}`.trim()
+          : 'Zippy User';
+
+        await syncWithBackend({
+          email: `${rawPhone}@zippy.com`,
+          password: rawPhone,
+          displayName: fullName,
+          phoneNumber: fullPhone,
+        });
+      } catch (err) {
+        console.error('Phone OTP Error:', err);
+        setErrorMsg('Phone verification failed. Please try again.');
+      } finally {
+        setLoading(false);
       }
-    } catch (error) { console.error("Auth Error Mobile:", error); alert("Login Error: Is your backend running and accessible on this network?"); }
+    };
+
+    return () => {
+      if (document.body.contains(script)) {
+        document.body.removeChild(script);
+      }
+      delete window.phoneEmailListener;
+    };
+  }, []);
+
+  const handleGoogleLogin = async () => {
+    try {
+      setLoading(true);
+      setErrorMsg('');
+      const gUser = await signInWithGoogle();
+
+      await syncWithBackend({
+        email: gUser.email,
+        password: gUser.uid,
+        displayName: gUser.name,
+        phoneNumber: gUser.phone || '',
+        photo: gUser.photo || '',
+      });
+    } catch (err) {
+      console.error('Google Login Error:', err);
+      setErrorMsg('Google sign-in was cancelled or failed.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
     <>
-      <div className="hidden md:flex flex-col w-2/5 bg-blue-600 p-10 text-white justify-center relative overflow-hidden">
+      <div className="hidden md:flex flex-col w-2/5 bg-[#0b5cff] p-10 text-white justify-center relative overflow-hidden">
         <div className="absolute top-0 left-0 w-full h-full bg-[url('https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=400&q=80')] opacity-20 bg-cover bg-center mix-blend-overlay"></div>
         <div className="relative z-10">
-           <h1 className="text-5xl font-black tracking-tighter mb-4 drop-shadow-md">zippy</h1>
-           <h2 className="text-3xl font-black leading-tight mb-2 drop-shadow-md">Groceries in<br/><span className="text-yellow-300">10 Minutes</span></h2>
+          <h1 className="text-5xl font-black tracking-tighter mb-4 drop-shadow-md">zippy</h1>
+          <h2 className="text-3xl font-black leading-tight mb-2 drop-shadow-md">
+            Groceries in<br />
+            <span className="text-yellow-300">10 Minutes</span>
+          </h2>
+          <p className="text-xs text-blue-100 font-medium mt-3">
+            Fast, verified login with Google or Mobile OTP.
+          </p>
         </div>
       </div>
-      
-      <div className="w-full md:w-3/5 p-6 md:p-12 flex flex-col justify-center bg-white relative">
-        {step === 1 ? (
-          <div className="w-full">
-            <div className="text-center mb-6 md:mb-8">
-               <h3 className="text-2xl md:text-3xl font-black text-gray-900 tracking-tight">Get Started</h3>
-               <p className="text-xs md:text-sm text-gray-500 font-bold mt-1 md:mt-2">Enter your phone number to login</p>
-            </div>
-            <form onSubmit={sendOtp} className="space-y-4 md:space-y-5 w-full">
-              <div className="flex items-center bg-white border border-gray-200 rounded-xl overflow-hidden focus-within:border-blue-500 transition-all shadow-sm">
-                <div className="bg-gray-50 px-3 md:px-4 py-3.5 md:py-4 border-r border-gray-200 font-black text-gray-700 whitespace-nowrap">🇮🇳 +91</div>
-                <input type="tel" maxLength="10" required placeholder="Mobile Number" value={phone} onChange={(e) => setPhone(e.target.value.replace(/\D/g, ''))} className="w-full bg-transparent px-3 md:px-4 py-3.5 md:py-4 text-base md:text-lg font-black text-gray-900 focus:outline-none tracking-widest" />
-              </div>
-              <div className="flex flex-col md:flex-row gap-3">
-                <input type="text" placeholder="Your Name" value={name} onChange={(e)=>setName(e.target.value)} className="w-full bg-white border border-gray-200 rounded-xl px-4 py-3 md:py-3.5 text-sm font-bold focus:outline-none focus:border-blue-500 transition shadow-sm" />
-                <select value={role} onChange={(e)=>setRole(e.target.value)} className="w-full bg-white border border-gray-200 rounded-xl px-3 py-3 md:py-3.5 text-sm font-bold focus:outline-none focus:border-blue-500 transition cursor-pointer shadow-sm">
-                  <option value="CUSTOMER">Customer</option><option value="SELLER">Partner</option>
-                </select>
-              </div>
-              <button type="submit" className="w-full bg-blue-600 text-white font-black py-3.5 md:py-4 rounded-xl shadow-lg shadow-blue-600/30 hover:-translate-y-1 hover:bg-blue-700 transition-all cursor-pointer mt-2 text-base md:text-lg">Continue</button>
-            </form>
+
+      <div className="w-full md:w-3/5 p-6 md:p-10 flex flex-col justify-center bg-white relative">
+        <div className="text-center mb-6">
+          <span className="inline-block bg-blue-50 text-[#0b5cff] text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-md mb-2">
+            Verified Access
+          </span>
+          <h3 className="text-2xl md:text-3xl font-black text-[#0f172a] tracking-tight">
+            Get Started
+          </h3>
+          <p className="text-xs md:text-sm text-slate-500 font-semibold mt-1">
+            Sign in with Google or your mobile number
+          </p>
+        </div>
+
+        <div className="mb-5">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2 text-center">
+            Continue as
+          </p>
+          <div className="grid grid-cols-2 gap-2 bg-[#f4f7fc] p-1 rounded-xl border border-gray-200/80">
+            {[
+              { id: 'CUSTOMER', label: 'Customer' },
+              { id: 'SELLER', label: 'Partner' },
+            ].map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setRole(item.id)}
+                className={`py-2 rounded-lg text-xs font-extrabold transition cursor-pointer ${
+                  role === item.id
+                    ? 'bg-white text-[#0b5cff] shadow-xs border border-gray-200/70'
+                    : 'text-slate-500 hover:text-gray-800'
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
           </div>
-        ) : (
-          <div className="w-full">
-            <button onClick={() => setStep(1)} className="text-blue-600 font-bold text-xs md:text-sm mb-4 md:mb-6 hover:bg-blue-50 px-3 py-1.5 rounded-lg transition cursor-pointer">← Change Number</button>
-            <div className="mb-6 md:mb-8">
-               <h3 className="text-2xl md:text-3xl font-black text-gray-900 tracking-tight">Verify OTP</h3>
-               <p className="text-xs md:text-sm text-gray-500 font-bold mt-1 md:mt-2">Code sent to +91 {phone}</p>
-            </div>
-            <form onSubmit={verifyOtpAndLogin} className="space-y-4 md:space-y-6 w-full">
-              <input type="text" maxLength="4" required placeholder="Enter 4-digit code" value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))} className="w-full bg-white border border-gray-200 rounded-xl px-4 py-4 md:py-5 text-center text-xl md:text-3xl font-black tracking-[0.5em] focus:outline-none focus:border-blue-500 transition shadow-inner" />
-              <button type="submit" className="w-full bg-blue-600 text-white font-black py-3.5 md:py-4 rounded-xl shadow-lg shadow-blue-600/30 hover:-translate-y-1 hover:bg-blue-700 transition-all cursor-pointer text-base md:text-lg">Verify & Login</button>
-            </form>
+        </div>
+
+        {errorMsg && (
+          <div className="mb-4 p-3 rounded-xl bg-red-50 border border-red-200 text-xs font-semibold text-red-600 text-center">
+            {errorMsg}
           </div>
         )}
+
+        <div className="space-y-4">
+          <button
+            type="button"
+            disabled={loading}
+            onClick={handleGoogleLogin}
+            className="w-full py-3.5 px-4 rounded-xl bg-white hover:bg-gray-50 border border-gray-300 text-[#0f172a] font-bold text-sm flex items-center justify-center gap-3 cursor-pointer transition shadow-2xs disabled:opacity-60"
+          >
+            <svg className="w-5 h-5 shrink-0" viewBox="0 0 48 48">
+              <path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.6 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 8 3l5.7-5.7C34 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.7-.4-3.9z" />
+              <path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 8 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z" />
+              <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z" />
+              <path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.7-.4-3.9z" />
+            </svg>
+            <span>{loading ? 'Signing in...' : 'Continue with Google'}</span>
+          </button>
+
+          <div className="flex items-center gap-3">
+            <div className="h-px bg-gray-200 flex-1" />
+            <span className="text-[11px] font-bold text-slate-400 uppercase">OR</span>
+            <div className="h-px bg-gray-200 flex-1" />
+          </div>
+
+          <div className="flex justify-center">
+            <div
+              className="pe_signin_button"
+              data-client-id="16360123981617598702"
+            />
+          </div>
+        </div>
       </div>
     </>
   );
