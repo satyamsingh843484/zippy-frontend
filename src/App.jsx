@@ -23,6 +23,348 @@ const loadRazorpayScript = () => {
 };
 // 👆👆 =================================== 👆👆
 
+/* =========================================
+   CRYSTAL-CLEAR LIQUID GLASS MOBILE NAV
+   (True Transparent Glass + Live Light Reflection + Persistent Over Cart)
+========================================= */
+function LiquidGlassMobileNav({
+  view,
+  setView,
+  isCartOpen,
+  setIsCartOpen,
+  cartItemCount = 0,
+}) {
+  const navRef = React.useRef(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const [dragLeftPct, setDragLeftPct] = useState(null);
+  const [lightX, setLightX] = useState(50);
+  const [hoveredIdx, setHoveredIdx] = useState(null);
+  const [velocityScale, setVelocityScale] = useState(1);
+  const lastXRef = React.useRef(0);
+  const lastIdxRef = React.useRef(null);
+
+  const NAV_ITEMS = [
+    {
+      id: 'home',
+      label: 'Home',
+      action: () => {
+        setIsCartOpen(false);
+        setView('home');
+      },
+      icon: (active) => (
+        <svg
+          className="w-[22px] h-[22px] transition-transform duration-200"
+          viewBox="0 0 24 24"
+          fill={active ? 'currentColor' : 'none'}
+          stroke="currentColor"
+          strokeWidth={active ? 1.6 : 2}
+        >
+          <path
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            d="M3 10.5L12 3l9 7.5V20a1.5 1.5 0 01-1.5 1.5h-4.75a.75.75 0 01-.75-.75v-5.25a2 2 0 00-2-2h0a2 2 0 00-2 2v5.25a.75.75 0 01-.75.75H4.5A1.5 1.5 0 013 20v-9.5z"
+          />
+        </svg>
+      ),
+    },
+    {
+      id: 'categories',
+      label: 'Categories',
+      action: () => {
+        setIsCartOpen(false);
+        setView('categories');
+      },
+      icon: (active) => (
+        <svg
+          className="w-[22px] h-[22px] transition-transform duration-200"
+          viewBox="0 0 24 24"
+          fill={active ? 'currentColor' : 'none'}
+          stroke="currentColor"
+          strokeWidth={active ? 1.6 : 2}
+        >
+          <rect x="3.5" y="3.5" width="7" height="7" rx="2" />
+          <rect x="13.5" y="3.5" width="7" height="7" rx="2" />
+          <rect x="3.5" y="13.5" width="7" height="7" rx="2" />
+          <rect x="13.5" y="13.5" width="7" height="7" rx="2" />
+        </svg>
+      ),
+    },
+    {
+      id: 'cart',
+      label: 'Cart',
+      badge: cartItemCount,
+      action: () => setIsCartOpen(true),
+      icon: (active) => (
+        <svg
+          className="w-[22px] h-[22px] transition-transform duration-200"
+          viewBox="0 0 24 24"
+          fill={active ? 'currentColor' : 'none'}
+          stroke="currentColor"
+          strokeWidth={active ? 1.6 : 2}
+        >
+          <path
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            d="M2.5 3.5h2.2l2.1 10.2a2 2 0 002 1.6h8.9a2 2 0 001.95-1.55l1.6-6.75H6.1"
+          />
+          <circle cx="9.5" cy="19.5" r="1.5" fill="currentColor" stroke="none" />
+          <circle cx="17.5" cy="19.5" r="1.5" fill="currentColor" stroke="none" />
+        </svg>
+      ),
+    },
+    {
+      id: 'help',
+      label: 'Support',
+      action: () => {
+        setIsCartOpen(false);
+        setView('help');
+      },
+      icon: (active) => (
+        <svg
+          className="w-[22px] h-[22px] transition-transform duration-200"
+          viewBox="0 0 24 24"
+          fill={active ? 'currentColor' : 'none'}
+          stroke="currentColor"
+          strokeWidth={active ? 1.6 : 2}
+        >
+          <path
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            d="M12 21a9 9 0 100-18 9 9 0 000 18z"
+          />
+          <path
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            d="M12 15a3 3 0 100-6 3 3 0 000 6z"
+            fill={active ? '#ffffff' : 'none'}
+          />
+          <path
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            d="M5.64 5.64l3.53 3.53m5.66 5.66l3.53 3.53M18.36 5.64l-3.53 3.53m-5.66 5.66l-3.53 3.53"
+          />
+        </svg>
+      ),
+    },
+  ];
+
+  const activeIdx = isCartOpen
+    ? 2
+    : Math.max(
+        0,
+        NAV_ITEMS.findIndex((item) => item.id === view)
+      );
+
+  const count = NAV_ITEMS.length;
+  const slotWidthPct = 100 / count;
+
+  const getPosFromClientX = (clientX) => {
+    const rect = navRef.current?.getBoundingClientRect();
+    if (!rect) return { idx: activeIdx, clampedLeft: activeIdx * slotWidthPct, rawPct: 50 };
+    const relX = Math.max(0, Math.min(rect.width - 1, clientX - rect.left));
+    const rawPct = (relX / rect.width) * 100;
+    const idx = Math.min(count - 1, Math.max(0, Math.floor(rawPct / slotWidthPct)));
+    const clampedLeft = Math.max(
+      0,
+      Math.min(100 - slotWidthPct, rawPct - slotWidthPct / 2)
+    );
+    return { idx, clampedLeft, rawPct };
+  };
+
+  const handlePointerDown = (e) => {
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const { idx, clampedLeft, rawPct } = getPosFromClientX(e.clientX);
+    setIsDragging(true);
+    setDragLeftPct(clampedLeft);
+    setLightX(rawPct);
+    setHoveredIdx(idx);
+    lastXRef.current = e.clientX;
+    lastIdxRef.current = idx;
+    if (navigator.vibrate) navigator.vibrate(8);
+  };
+
+  const handlePointerMove = (e) => {
+    if (!isDragging) return;
+    const { idx, clampedLeft, rawPct } = getPosFromClientX(e.clientX);
+    const dx = Math.abs(e.clientX - lastXRef.current);
+    lastXRef.current = e.clientX;
+
+    setVelocityScale(1 + Math.min(dx * 0.009, 0.16));
+    setDragLeftPct(clampedLeft);
+    setLightX(rawPct);
+    setHoveredIdx(idx);
+
+    if (idx !== lastIdxRef.current) {
+      lastIdxRef.current = idx;
+      if (navigator.vibrate) navigator.vibrate(6);
+    }
+  };
+
+  const finishDrag = (e) => {
+    if (!isDragging) return;
+    const { idx } = getPosFromClientX(e.clientX);
+    setIsDragging(false);
+    setDragLeftPct(null);
+    setHoveredIdx(null);
+    setVelocityScale(1);
+    setLightX(idx * slotWidthPct + slotWidthPct / 2);
+    NAV_ITEMS[idx]?.action();
+  };
+
+  const displayIdx = isDragging && hoveredIdx !== null ? hoveredIdx : activeIdx;
+  const pillLeftPct =
+    isDragging && dragLeftPct !== null ? dragLeftPct : activeIdx * slotWidthPct;
+  const activeLightX = isDragging ? lightX : activeIdx * slotWidthPct + slotWidthPct / 2;
+
+  return (
+    <div className="md:hidden fixed bottom-4 inset-x-4 z-[9999] flex justify-center pointer-events-none select-none">
+      <style>{`
+        .zippy-clear-glass {
+          background: linear-gradient(
+            135deg,
+            rgba(255, 255, 255, 0.44) 0%,
+            rgba(255, 255, 255, 0.16) 48%,
+            rgba(255, 255, 255, 0.32) 100%
+          );
+          backdrop-filter: blur(22px) saturate(210%) brightness(1.06);
+          -webkit-backdrop-filter: blur(22px) saturate(210%) brightness(1.06);
+          border: 1px solid rgba(255, 255, 255, 0.68);
+          box-shadow:
+            0 18px 40px rgba(15, 23, 42, 0.16),
+            0 4px 12px rgba(15, 23, 42, 0.08),
+            inset 0 2px 1.5px rgba(255, 255, 255, 0.92),
+            inset 0 -2px 3px rgba(11, 92, 255, 0.10),
+            inset 1.5px 0 2px rgba(255, 255, 255, 0.65),
+            inset -1.5px 0 2px rgba(255, 255, 255, 0.55);
+        }
+
+        .zippy-clear-droplet {
+          background: linear-gradient(
+            180deg,
+            rgba(255, 255, 255, 0.85) 0%,
+            rgba(255, 255, 255, 0.38) 52%,
+            rgba(255, 255, 255, 0.64) 100%
+          );
+          backdrop-filter: blur(12px) saturate(180%);
+          -webkit-backdrop-filter: blur(12px) saturate(180%);
+          box-shadow:
+            0 6px 18px rgba(11, 92, 255, 0.14),
+            0 2px 6px rgba(15, 23, 42, 0.08),
+            inset 0 2px 1.5px rgba(255, 255, 255, 1),
+            inset 0 -1.5px 2px rgba(11, 92, 255, 0.16),
+            0 0 0 0.75px rgba(255, 255, 255, 0.85);
+        }
+
+        .zippy-clear-droplet-drag {
+          background: linear-gradient(
+            180deg,
+            rgba(255, 255, 255, 0.92) 0%,
+            rgba(219, 234, 254, 0.45) 55%,
+            rgba(255, 255, 255, 0.72) 100%
+          );
+          backdrop-filter: blur(14px) saturate(220%);
+          -webkit-backdrop-filter: blur(14px) saturate(220%);
+          box-shadow:
+            0 10px 24px rgba(11, 92, 255, 0.24),
+            inset 0 2.5px 2px rgba(255, 255, 255, 1),
+            inset 0 -2px 3px rgba(59, 130, 246, 0.28),
+            0 0 0 1px rgba(255, 255, 255, 0.95);
+        }
+      `}</style>
+
+      <nav
+        ref={navRef}
+        aria-label="Mobile Navigation"
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={finishDrag}
+        onPointerCancel={finishDrag}
+        style={{ touchAction: 'none' }}
+        className="zippy-clear-glass pointer-events-auto relative w-full max-w-[368px] h-[66px] rounded-full p-1.5 flex items-center overflow-hidden"
+      >
+        {/* Dynamic Specular Light Reflection Following Finger / Active Tab */}
+        <div
+          aria-hidden="true"
+          style={{
+            background: `radial-gradient(120px circle at ${activeLightX}% 0%, rgba(255, 255, 255, 0.95) 0%, rgba(191, 219, 254, 0.35) 38%, transparent 72%)`,
+            transition: isDragging ? 'none' : 'background 360ms ease',
+          }}
+          className="pointer-events-none absolute inset-0 rounded-full"
+        />
+
+        {/* Crisp Curved Top Glass Rim Glint */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-5 top-[1px] h-[1.5px] rounded-full bg-gradient-to-r from-transparent via-white to-transparent opacity-95"
+        />
+
+        {/* Bottom Subtle Chromatic Caustic Rim */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-8 bottom-[1px] h-[1px] rounded-full bg-gradient-to-r from-transparent via-blue-400/50 to-transparent"
+        />
+
+        {/* Sliding Liquid Glass Droplet */}
+        <div
+          aria-hidden="true"
+          style={{
+            width: `calc(${slotWidthPct}% - 6px)`,
+            left: `calc(${pillLeftPct}% + 3px)`,
+            transform: isDragging
+              ? `scaleX(${velocityScale}) scaleY(1.07)`
+              : 'scaleX(1) scaleY(1)',
+            transition: isDragging
+              ? 'transform 110ms ease-out'
+              : 'left 380ms cubic-bezier(0.22, 1.28, 0.36, 1), transform 280ms cubic-bezier(0.22, 1.28, 0.36, 1)',
+          }}
+          className={`pointer-events-none absolute top-1.5 bottom-1.5 rounded-full overflow-hidden ${
+            isDragging ? 'zippy-clear-droplet-drag' : 'zippy-clear-droplet'
+          }`}
+        >
+          {/* Glossy curved light arc inside the droplet */}
+          <div className="absolute inset-x-2 top-0.5 h-[42%] rounded-full bg-gradient-to-b from-white/90 to-transparent" />
+        </div>
+
+        {/* Navigation Items */}
+        {NAV_ITEMS.map((item, idx) => {
+          const isActive = displayIdx === idx;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={(e) => {
+                e.preventDefault();
+                item.action();
+              }}
+              className={`relative z-10 flex-1 h-full flex flex-col items-center justify-center gap-0.5 rounded-full transition-all duration-200 cursor-pointer ${
+                isActive
+                  ? 'text-[#0b5cff] scale-[1.05]'
+                  : 'text-slate-800/80 hover:text-slate-950'
+              }`}
+            >
+              <div className="relative flex items-center justify-center drop-shadow-[0_1px_1px_rgba(255,255,255,0.85)]">
+                {item.icon(isActive)}
+                {item.badge > 0 && (
+                  <span className="absolute -top-1.5 -right-2.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#ff3b30] text-white text-[10px] font-extrabold flex items-center justify-center shadow-[0_2px_8px_rgba(255,59,48,0.45)] ring-[1.5px] ring-white">
+                    {item.badge > 99 ? '99+' : item.badge}
+                  </span>
+                )}
+              </div>
+              <span
+                className={`text-[10px] tracking-tight leading-none drop-shadow-[0_1px_1px_rgba(255,255,255,0.85)] transition-all ${
+                  isActive ? 'font-extrabold text-[#0b5cff]' : 'font-semibold text-slate-800/80'
+                }`}
+              >
+                {item.label}
+              </span>
+            </button>
+          );
+        })}
+      </nav>
+    </div>
+  );
+}
+
 export default function App() {
   const [user, setUser] = useState(() => {
     const savedUser = localStorage.getItem('zippy_user');
@@ -546,31 +888,15 @@ export default function App() {
       {/* --- YAHAN ADD KIYA HAI NAYA FOOTER --- */}
       <Footer setView={setView} />
 
-      {/* --- AESTHETIC FLOATING PILL BOTTOM NAVIGATION (MOBILE) --- */}
-      {/* 🔥 LEAK FIXED: Only Customers see Mobile Bottom Nav */}
       {(!user || user.role === 'CUSTOMER') && (
-        <div className="md:hidden fixed bottom-6 left-5 right-5 bg-white/90 backdrop-blur-2xl border border-white/50 z-50 flex justify-around items-center py-2.5 px-2 rounded-[2rem] shadow-[0_15px_40px_rgba(0,0,0,0.12)]">
-           <button onClick={() => setView('home')} className={`flex flex-col items-center gap-1 px-4 py-1 rounded-2xl transition-all ${view === 'home' ? 'text-blue-600' : 'text-gray-400 hover:text-gray-600'}`}>
-              <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill={view === 'home' ? 'currentColor' : 'none'} viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" /></svg>
-              <span className="text-[10px] font-black">Home</span>
-           </button>
-           
-           <button onClick={() => setView('categories')} className={`flex flex-col items-center gap-1 px-4 py-1 rounded-2xl transition-all ${view === 'categories' ? 'text-blue-600' : 'text-gray-400 hover:text-gray-600'}`}>
-              <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" /></svg>
-              <span className="text-[10px] font-black">Categories</span>
-           </button>
-
-           <button onClick={() => setIsCartOpen(true)} className="relative -mt-10 bg-gradient-to-tr from-blue-600 to-indigo-600 text-white w-14 h-14 rounded-full flex items-center justify-center shadow-[0_10px_25px_rgba(37,99,235,0.4)] border-[4px] border-[#fafafa] cursor-pointer hover:scale-105 transition-transform z-10">
-              <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" /></svg>
-              {cartItemCount > 0 && <span className="absolute -top-1 -right-1 bg-rose-500 text-white text-[10px] font-bold w-5 h-5 flex items-center justify-center rounded-full border-2 border-[#fafafa] shadow-sm">{cartItemCount}</span>}
-           </button>
-
-           <button onClick={() => setView('help')} className={`flex flex-col items-center gap-1 px-4 py-1 rounded-2xl transition-all ${view === 'help' ? 'text-blue-600' : 'text-gray-400 hover:text-gray-600'}`}>
-              <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill={view === 'help' ? 'currentColor' : 'none'} viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M18.364 5.636l-3.536 3.536m0 5.656l3.536 3.536M9.172 9.172L5.636 5.636m3.536 9.192l-3.536 3.536M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-5 0a4 4 0 11-8 0 4 4 0 018 0z" /></svg>
-              <span className="text-[10px] font-black">Support</span>
-           </button>
-        </div>
-      )}
+  <LiquidGlassMobileNav
+    view={view}
+    setView={setView}
+    isCartOpen={isCartOpen}
+    setIsCartOpen={setIsCartOpen}
+    cartItemCount={cartItemCount}
+  />
+)}
 
       {/* --- AUTH MODAL --- */}
       {isAuthOpen && (
