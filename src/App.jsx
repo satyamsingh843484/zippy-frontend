@@ -6489,16 +6489,6 @@ function AuthComponent({ onLogin, onClose }) {
     }
   };
 
-  const handlePhoneButtonClick = () => {
-    setErrorMsg('');
-    const realBtn = phoneBtnContainerRef.current?.querySelector('button');
-    if (realBtn) {
-      realBtn.click();
-    } else {
-      setErrorMsg('Mobile OTP is still loading. Please tap again in a second.');
-    }
-  };
-
   const switchMode = (nextMode) => {
     setAuthMode(nextMode);
     setErrorMsg('');
@@ -6898,21 +6888,21 @@ function AuthComponent({ onLogin, onClose }) {
                 <span>Google</span>
               </button>
 
-              <button
-                type="button"
-                disabled={loading}
-                onClick={handlePhoneButtonClick}
-                className="w-full h-10 lg:h-12 px-3 rounded-xl bg-white hover:bg-[#f4f7fc] active:scale-[0.98] border border-gray-200/90 text-[#0f172a] font-bold text-xs lg:text-sm flex items-center justify-center gap-2 cursor-pointer transition shadow-2xs disabled:opacity-60"
-              >
-                <svg className="w-4 h-4 text-[#0b5cff] shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z" />
-                </svg>
-                <span>{phoneReady ? 'Mobile OTP' : 'Mobile OTP'}</span>
-              </button>
-            </div>
+              <div className={`relative w-full h-10 lg:h-12 overflow-hidden rounded-xl transition active:scale-[0.98] ${loading ? 'opacity-60 pointer-events-none' : ''}`}>
+                <div className="w-full h-full px-3 rounded-xl bg-white hover:bg-[#f4f7fc] border border-gray-200/90 text-[#0f172a] font-bold text-xs lg:text-sm flex items-center justify-center gap-2 shadow-2xs pointer-events-none">
+                  <svg className="w-4 h-4 text-[#0b5cff] shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z" />
+                  </svg>
+                  <span>Mobile OTP</span>
+                </div>
 
-            <div ref={phoneBtnContainerRef} className="sr-only" aria-hidden="true">
-              <div className="pe_signin_button" data-client-id={PHONE_EMAIL_CLIENT_ID} />
+                <div
+                  ref={phoneBtnContainerRef}
+                  className="absolute inset-0 opacity-0 cursor-pointer flex items-center justify-center [&>*]:w-full [&>*]:h-full [&_button]:w-full [&_button]:h-full [&_button]:cursor-pointer"
+                >
+                  <div className="pe_signin_button" data-client-id={PHONE_EMAIL_CLIENT_ID} />
+                </div>
+              </div>
             </div>
 
             <p className="text-center text-xs font-medium text-slate-500 mt-3.5 lg:mt-5">
