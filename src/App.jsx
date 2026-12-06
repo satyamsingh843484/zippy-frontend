@@ -6706,7 +6706,7 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
               <span className="text-[10px] font-semibold text-gray-400 shrink-0">Razorpay · UPI</span>
             </div>
 
-            <div className="px-3 pt-2.5 pb-26 md:pb-4">
+            <div className="px-3 pt-2.5 pb-28 md:pb-4">
               <button
                 type="button"
                 onClick={handleCheckout}
