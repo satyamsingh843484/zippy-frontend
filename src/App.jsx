@@ -48,6 +48,76 @@ export default function App() {
     const savedCart = localStorage.getItem('zippy_cart');
     return savedCart ? JSON.parse(savedCart) : [];
   });
+  const [wishlist, setWishlist] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('zippy_wishlist')) || [];
+    } catch {
+      return [];
+    }
+  });
+
+  const [ratings, setRatings] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('zippy_ratings')) || {};
+    } catch {
+      return {};
+    }
+  });
+
+  const toggleWishlist = (productId) => {
+    setWishlist((prev) => {
+      const updated = prev.includes(productId)
+        ? prev.filter((id) => id !== productId)
+        : [...prev, productId];
+      localStorage.setItem('zippy_wishlist', JSON.stringify(updated));
+      return updated;
+    });
+  };
+
+  const syncProductRating = (productId, reviewsList) => {
+    const count = reviewsList.length;
+    const avg =
+      count > 0
+        ? Number(
+            (
+              reviewsList.reduce((sum, r) => sum + Number(r.rating || 5), 0) /
+              count
+            ).toFixed(1)
+          )
+        : 0;
+
+    setRatings((prev) => {
+      const updated = { ...prev, [productId]: { avg, count } };
+      localStorage.setItem('zippy_ratings', JSON.stringify(updated));
+      return updated;
+    });
+  };
+
+  const getProductRating = (product) => {
+    const id = product._id || product.id;
+    if (ratings[id]) return ratings[id];
+
+    try {
+      const savedReviews = JSON.parse(
+        localStorage.getItem(`zippy_reviews_${id}`) || '[]'
+      );
+      if (Array.isArray(savedReviews) && savedReviews.length > 0) {
+        const count = savedReviews.length;
+        const avg = Number(
+          (
+            savedReviews.reduce((sum, r) => sum + Number(r.rating || 5), 0) /
+            count
+          ).toFixed(1)
+        );
+        return { avg, count };
+      }
+    } catch {}
+
+    return {
+      avg: Number(product.rating || 0),
+      count: product.reviewCount || 0,
+    };
+  };
 
   const [trackingStatus, setTrackingStatus] = useState(null);
 
@@ -430,7 +500,9 @@ export default function App() {
       {/* --- MAIN VIEWS --- */}
       <main className="w-full relative z-10">
         {/* 🔥 LEAK FIXED: Main View Routing Strict Protection */}
-        {view === 'home' && (!user || user.role === 'CUSTOMER') && <HomeView cart={cart} setIsCartOpen={setIsCartOpen} removeFromCart={removeFromCart} products={products} addToCart={addToCart} openProduct={openProduct} location={location} setIsChangingLocation={setIsChangingLocation} isLoading={isLoading} user={user} setIsAuthOpen={setIsAuthOpen} setView={setView} activeTheme={activeCategory} setActiveTheme={setActiveCategory} getImgSrc={getImgSrc} searchQuery={searchQuery} handleSearchChange={handleSearchChange} showSuggestions={showSuggestions} searchSuggestions={searchSuggestions} setShowSuggestions={setShowSuggestions} />}
+        {view === 'home' && (!user || user.role === 'CUSTOMER') && <HomeView cart={cart} setIsCartOpen={setIsCartOpen} removeFromCart={removeFromCart} products={products} addToCart={addToCart} openProduct={openProduct} location={location} setIsChangingLocation={setIsChangingLocation} isLoading={isLoading} user={user} setIsAuthOpen={setIsAuthOpen} setView={setView} activeTheme={activeCategory} setActiveTheme={setActiveCategory} getImgSrc={getImgSrc} searchQuery={searchQuery} handleSearchChange={handleSearchChange} showSuggestions={showSuggestions} searchSuggestions={searchSuggestions} setShowSuggestions={setShowSuggestions} wishlist={wishlist}
+  toggleWishlist={toggleWishlist}
+  getProductRating={getProductRating} />}
         {view === 'categories' && (!user || user.role === 'CUSTOMER') && <CategoriesView
   setView={setView}
   setActiveCategory={setActiveCategory}
@@ -451,6 +523,10 @@ export default function App() {
   removeFromCart={removeFromCart}
   setView={setView}
   onOpenCart={() => setIsCartOpen(true)}
+  wishlist={wishlist}
+  toggleWishlist={toggleWishlist}
+  getProductRating={getProductRating}
+  syncProductRating={syncProductRating}
 />
         )}
 
@@ -1637,7 +1713,7 @@ function CategoriesView({ setView, setActiveCategory, addToCart, cart = [], remo
 /* =========================================
    MEGA HOME VIEW 
 ========================================= */
-function HomeView({ cart = [], setIsCartOpen, removeFromCart, products, addToCart, openProduct, location, setIsChangingLocation, isLoading, user, setIsAuthOpen, setView, activeTheme, setActiveTheme, getImgSrc, searchQuery, handleSearchChange, showSuggestions, searchSuggestions, setShowSuggestions }) {
+function HomeView({ cart = [], setIsCartOpen, removeFromCart, products, addToCart, openProduct, location, setIsChangingLocation, isLoading, user, setIsAuthOpen, setView, activeTheme, setActiveTheme, getImgSrc, searchQuery, handleSearchChange, showSuggestions, searchSuggestions, setShowSuggestions, wishlist = [], toggleWishlist, getProductRating }) {
   
   const totalItems = cart.reduce((total, item) => total + (item.quantity || 1), 0);
   const totalPrice = cart.reduce((total, item) => total + (Number(item.price) * (item.quantity || 1)), 0);
@@ -1974,81 +2050,167 @@ const filteredProducts = activeTheme === 'All'
             ))
           ) : (
             <>
-              {filteredProducts.map((p, index) => {
-  // 5 Premium Themes ka array (Blue, Rose, Emerald, Purple, Orange)
-  const THEMES = [
-    { bg: 'hover:bg-blue-50/50', border: 'hover:border-blue-300', glow: 'hover:shadow-[0_15px_30px_rgba(37,99,235,0.15)]', imgBg: 'from-blue-50/50 group-hover:from-blue-200/60', btn: 'text-blue-600 group-hover:bg-blue-600 group-hover:text-white', badge: 'bg-[#0b5cff]', title: 'group-hover:text-blue-700' },
-    { bg: 'hover:bg-rose-50/50', border: 'hover:border-rose-300', glow: 'hover:shadow-[0_15px_30px_rgba(225,29,72,0.15)]', imgBg: 'from-rose-50/50 group-hover:from-rose-200/60', btn: 'text-rose-600 group-hover:bg-rose-600 group-hover:text-white', badge: 'bg-[#e11d48]', title: 'group-hover:text-rose-700' },
-    { bg: 'hover:bg-emerald-50/50', border: 'hover:border-emerald-300', glow: 'hover:shadow-[0_15px_30px_rgba(16,185,129,0.15)]', imgBg: 'from-emerald-50/50 group-hover:from-emerald-200/60', btn: 'text-emerald-600 group-hover:bg-emerald-600 group-hover:text-white', badge: 'bg-[#059669]', title: 'group-hover:text-emerald-700' },
-    { bg: 'hover:bg-purple-50/50', border: 'hover:border-purple-300', glow: 'hover:shadow-[0_15px_30px_rgba(147,51,234,0.15)]', imgBg: 'from-purple-50/50 group-hover:from-purple-200/60', btn: 'text-purple-600 group-hover:bg-purple-600 group-hover:text-white', badge: 'bg-[#7c3aed]', title: 'group-hover:text-purple-700' },
-    { bg: 'hover:bg-orange-50/50', border: 'hover:border-orange-300', glow: 'hover:shadow-[0_15px_30px_rgba(249,115,22,0.15)]', imgBg: 'from-orange-50/50 group-hover:from-orange-200/60', btn: 'text-orange-600 group-hover:bg-orange-600 group-hover:text-white', badge: 'bg-[#ea580c]', title: 'group-hover:text-orange-700' }
-  ];
-  
-  // Index ke hisaab se theme pick hogi
-  const ct = THEMES[index % THEMES.length];
+              {filteredProducts.map((p) => {
+  const id = p._id || p.id;
+  const cartItem = cart.find((c) => (c._id || c.id) === id);
+  const qty = cartItem ? cartItem.quantity || 0 : 0;
+  const isWishlisted = wishlist.includes(id);
+  const ratingInfo = getProductRating(p);
+  const mrp = p.mrp || Math.round(Number(p.price) * 1.15);
+  const discount =
+    mrp > Number(p.price)
+      ? Math.round(((mrp - Number(p.price)) / mrp) * 100)
+      : 0;
 
   return (
-    <div key={p.id || p._id} onClick={() => openProduct(p)} className={`bg-gradient-to-b from-white to-gray-50 rounded-[1.5rem] p-4 studio-shadow transition-all duration-500 cursor-pointer group flex flex-col h-full relative overflow-hidden border border-white hover:-translate-y-1.5 ${ct.bg} ${ct.border} ${ct.glow}`}>
-      
-      {/* Sunlit effect filter */}
-      <div className="absolute inset-0 sunlit-glow pointer-events-none opacity-40 group-hover:opacity-100 transition-opacity duration-500"></div>
-      
-      {/* Dynamic Bestseller Badge */}
-      <div className={`absolute top-0 left-0 text-white text-[9px] font-black px-3 py-1.5 rounded-br-xl rounded-tl-[1.5rem] shadow-sm z-10 uppercase tracking-widest ${ct.badge}`}>Bestseller</div>
-      
-      {/* Image with Dynamic Glow Background */}
-      <div className={`h-28 md:h-36 w-full mb-3 rounded-xl overflow-hidden flex items-center justify-center p-2 relative bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] transition-colors duration-500 mt-2 ${ct.imgBg} to-transparent`}>
-         <img src={p.imagePath?.startsWith('http') ? p.imagePath : `${API_URL.replace('/api', '')}/uploads/${p.imagePath}`} alt={p.title} className="max-h-full max-w-full object-contain mix-blend-multiply group-hover:scale-110 group-hover:-translate-y-1 transition-all duration-700 drop-shadow-md" onError={(e) => e.target.src='https://via.placeholder.com/400'} />
-      </div>
-      
-      <div className="flex flex-col flex-1 justify-between relative z-10">
-        <div>
-          <div className="flex items-center gap-1 mb-1">
-            <span className="text-[10px] bg-green-100 text-green-700 px-1.5 py-0.5 rounded font-black">★ 4.5</span>
-            <span className="text-[9px] text-gray-400 font-bold flex items-center gap-1"><span className="w-1 h-1 bg-gray-300 rounded-full"></span> 12 Mins</span>
-          </div>
-          <h4 className={`text-xs md:text-sm font-black text-gray-800 line-clamp-2 leading-snug mt-1.5 transition-colors duration-300 ${ct.title}`}>{p.title}</h4>
-        </div>
-        
-        <div className="mt-3 pt-3 border-t border-dashed border-gray-200 flex items-end justify-between relative">
-          <div className="flex flex-col">
-            <div className="flex items-center gap-1.5">
-              <span className="text-sm md:text-lg font-black text-gray-900 drop-shadow-sm">₹{(p.price)}</span>
-              <span className="text-[10px] text-gray-400 line-through font-bold">₹{(p.price * 1.15).toFixed(0)}</span>
-            </div>
-          </div>
-          
-          {/* 🔥 1. SMART QTY BUTTON (MAIN PRODUCTS) 🔥 */}
-          {(() => {
-            const cartItem = cart.find(c => (c._id || c.id) === (p._id || p.id));
-            
-            if (cartItem && cartItem.quantity > 0) {
-              return (
-                <div onClick={(e) => e.stopPropagation()} className="absolute -right-2 -bottom-2 h-10 bg-white border border-gray-200 rounded-xl flex items-center justify-between shadow-sm overflow-hidden w-[5.5rem] z-20">
-                   <button onClick={() => removeFromCart(p._id || p.id)} className="w-8 h-full flex items-center justify-center text-xl text-gray-600 hover:bg-gray-100 transition-colors cursor-pointer">
-                     −
-                   </button>
-                   <span className="flex-1 text-center text-xs font-black text-gray-900">
-                     {cartItem.quantity}
-                   </span>
-                   <button onClick={() => addToCart(p)} className={`w-8 h-full flex items-center justify-center text-xl transition-colors cursor-pointer ${ct.btn.split(' ')[0]} hover:bg-gray-50`}>
-                     +
-                   </button>
-                </div>
-              );
+    <div
+      key={id}
+      onClick={() => openProduct(p)}
+      className="group bg-white rounded-2xl border border-gray-200/80 hover:border-[#0b5cff]/40 hover:shadow-[0_12px_28px_rgba(11,92,255,0.10)] transition-all duration-300 cursor-pointer flex flex-col h-full overflow-hidden"
+    >
+      <div className="relative w-full aspect-square bg-[#f4f7fc] overflow-visible">
+        <div className="w-full h-full rounded-t-2xl overflow-hidden">
+          <img
+            src={
+              p.imagePath?.startsWith('http')
+                ? p.imagePath
+                : `${API_URL.replace('/api', '')}/uploads/${p.imagePath}`
             }
-            
-            return (
-              <button onClick={(e) => { e.stopPropagation(); addToCart(p); }} className={`absolute -right-2 -bottom-2 w-10 h-10 bg-white border border-gray-100 rounded-xl flex items-center justify-center text-2xl font-light transition-all shadow-[0_4px_10px_rgba(0,0,0,0.05)] cursor-pointer z-20 ${ct.btn}`}>
-                 +
+            alt={p.title}
+            loading="lazy"
+            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+            onError={(e) => (e.target.src = 'https://via.placeholder.com/400')}
+          />
+        </div>
+
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            toggleWishlist(id);
+          }}
+          aria-label="Toggle wishlist"
+          className="absolute top-2 right-2 z-10 w-7 h-7 rounded-full bg-white/90 backdrop-blur-xs border border-gray-200/70 shadow-xs flex items-center justify-center cursor-pointer active:scale-90 transition"
+        >
+          <svg
+            className={`w-4 h-4 transition ${
+              isWishlisted
+                ? 'fill-rose-500 text-rose-500'
+                : 'fill-none text-slate-500 hover:text-rose-500'
+            }`}
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            strokeWidth={2.2}
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"
+            />
+          </svg>
+        </button>
+
+        {p.isVeg !== false && (
+          <div
+            title="Vegetarian"
+            className="absolute right-2 bottom-6 z-10 w-4 h-4 rounded-[4px] bg-white border-[1.5px] border-emerald-600 flex items-center justify-center shadow-2xs"
+          >
+            <span className="w-2 h-2 rounded-full bg-emerald-600" />
+          </div>
+        )}
+
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="absolute right-2 -bottom-4 z-20"
+        >
+          {qty > 0 ? (
+            <div className="h-8 min-w-[74px] px-1.5 rounded-xl bg-[#0b5cff] text-white font-extrabold text-xs flex items-center justify-between gap-1.5 shadow-[0_6px_14px_rgba(11,92,255,0.32)]">
+              <button
+                type="button"
+                onClick={() => removeFromCart(id)}
+                className="w-5 h-full flex items-center justify-center text-sm font-black hover:opacity-80 cursor-pointer"
+              >
+                −
               </button>
-            );
-          })()}
+              <span className="text-xs font-black">{qty}</span>
+              <button
+                type="button"
+                onClick={() => addToCart(p)}
+                className="w-5 h-full flex items-center justify-center text-sm font-black hover:opacity-80 cursor-pointer"
+              >
+                +
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => addToCart(p)}
+              className="h-8 min-w-[66px] px-3.5 rounded-xl bg-white hover:bg-[#f4f7fc] border-[1.5px] border-[#0b5cff] text-[#0b5cff] font-extrabold text-xs tracking-wide shadow-[0_6px_14px_rgba(11,92,255,0.18)] active:scale-95 transition cursor-pointer"
+            >
+              ADD
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="px-2.5 pt-2.5 pb-3 flex flex-col flex-1">
+        <span className="text-[11px] font-bold text-slate-500 mb-1.5">
+          {p.weight || p.unit || '1 pack'}
+        </span>
+
+        <div className="flex items-baseline gap-1.5">
+          <span className="text-sm md:text-base font-black text-gray-900 leading-none">
+            ₹{p.price}
+          </span>
+          {discount > 0 && (
+            <span className="text-[11px] text-gray-400 line-through font-bold leading-none">
+              ₹{mrp}
+            </span>
+          )}
+        </div>
+
+        {discount > 0 && (
+          <span className="text-[10px] font-extrabold text-[#0b5cff] mt-1">
+            {discount}% OFF on MRP
+          </span>
+        )}
+
+        <h4 className="text-xs md:text-[13px] font-bold text-gray-900 line-clamp-2 leading-snug mt-1 min-h-[34px] group-hover:text-[#0b5cff] transition-colors">
+          {p.title}
+        </h4>
+
+        <div className="mt-auto pt-2 flex flex-col gap-1">
+          <div className="flex items-center gap-1">
+  <span className="text-amber-400 text-[11px] leading-none">
+    {'★'.repeat(Math.round(ratingInfo.avg))}
+    {'☆'.repeat(5 - Math.round(ratingInfo.avg))}
+  </span>
+  <span className="text-[10px] font-bold text-gray-500">
+    {ratingInfo.avg} ({ratingInfo.count})
+  </span>
+</div>
+          <div className="flex items-center gap-1 text-[10px] font-bold text-gray-500">
+            <svg
+              className="w-3 h-3 text-[#0b5cff] shrink-0"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth={2.3}
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M12 8v4l3 2m6-2a9 9 0 11-18 0 9 9 0 0118 0z"
+              />
+            </svg>
+            <span>10 mins</span>
+          </div>
         </div>
       </div>
     </div>
   );
 })}
+
               {filteredProducts.length === 0 && (
                 <div className="col-span-full py-20 flex flex-col items-center justify-center bg-gray-50 rounded-[2rem] border border-dashed border-gray-300">
                    <span className="text-5xl opacity-40">🛒</span>
@@ -2792,12 +2954,9 @@ function HelpView({ setView }) {
 }
 
 /* =========================================
-   PRODUCT DETAIL PAGE (CLEANED - NO ADMIN CONTROLS)
-========================================= */
-/* =========================================
    PRODUCT DETAIL — PREMIUM EDITION
 ========================================= */
-function ProductDetailView({ product, addToCart, cart, removeFromCart, setView, onOpenCart }) {
+function ProductDetailView({ product, addToCart, cart, removeFromCart, setView, onOpenCart, wishlist = [], toggleWishlist, getProductRating, syncProductRating }) {
   const productId = product ? (product._id || product.id) : 'none';
   const reviewsKey = `zippy_reviews_${productId}`;
   const qaKey = `zippy_qa_${productId}`;
@@ -2822,7 +2981,6 @@ function ProductDetailView({ product, addToCart, cart, removeFromCart, setView, 
     }
   })();
 
-  const [isWishlisted, setIsWishlisted] = useState(false);
   const [allProducts, setAllProducts] = useState([]);
   const [buyTogetherItems, setBuyTogetherItems] = useState([]);
   const [suggestedProducts, setSuggestedProducts] = useState([]);
@@ -2885,8 +3043,6 @@ function ProductDetailView({ product, addToCart, cart, removeFromCart, setView, 
   useEffect(() => {
     if (!product) return;
     try {
-      const savedWish = JSON.parse(localStorage.getItem('zippy_wishlist') || '[]');
-      setIsWishlisted(savedWish.includes(productId));
 
       const savedRecent = JSON.parse(localStorage.getItem(recentlyViewedKey) || '[]');
       const filtered = savedRecent.filter(id => id !== productId);
@@ -2928,7 +3084,14 @@ function ProductDetailView({ product, addToCart, cart, removeFromCart, setView, 
     };
   }, [productId]);
 
+  useEffect(() => {
+    if (!loadingReviews && productId && productId !== 'none') {
+      syncProductRating?.(productId, reviews);
+    }
+  }, [reviews, loadingReviews, productId]);
+
   if (!product) return null;
+  const isWishlisted = wishlist.includes(productId);
 
   const resolveImg = (path) =>
     path?.startsWith('http') ? path : `${API_URL.replace('/api', '')}/uploads/${path}`;
@@ -2987,19 +3150,6 @@ function ProductDetailView({ product, addToCart, cart, removeFromCart, setView, 
   }
   if (onOpenCart) onOpenCart();
 };
-
-  const toggleWishlist = () => {
-    try {
-      const saved = JSON.parse(localStorage.getItem('zippy_wishlist') || '[]');
-      const exists = saved.includes(productId);
-      const updated = exists ? saved.filter(id => id !== productId) : [...saved, productId];
-      setIsWishlisted(!exists);
-      localStorage.setItem('zippy_wishlist', JSON.stringify(updated));
-      showToast(exists ? 'Removed from wishlist' : 'Saved to wishlist');
-    } catch {
-      setIsWishlisted(!isWishlisted);
-    }
-  };
 
   const handleShare = async () => {
     const shareText = `Check out ${product.title} at ₹${inrPrice} on Zippy!`;
@@ -3174,13 +3324,17 @@ function ProductDetailView({ product, addToCart, cart, removeFromCart, setView, 
 
           <div className="flex items-center gap-2">
             <button
-              onClick={toggleWishlist}
-              className={`px-3 h-9 rounded-xl border flex items-center gap-1.5 text-xs font-semibold transition cursor-pointer ${
-                isWishlisted
-                  ? 'bg-rose-50 border-rose-200 text-rose-600'
-                  : 'bg-white border-gray-200/90 text-gray-700 hover:border-rose-200 hover:text-rose-500'
-              }`}
-            >
+  type="button"
+  onClick={() => {
+    toggleWishlist(productId);
+    showToast(isWishlisted ? 'Removed from wishlist' : 'Saved to wishlist');
+  }}
+  className={`px-3 h-9 rounded-xl border flex items-center gap-1.5 text-xs font-semibold transition cursor-pointer ${
+    isWishlisted
+      ? 'bg-rose-50 border-rose-200 text-rose-600'
+      : 'bg-white border-gray-200/90 text-gray-700 hover:border-rose-200 hover:text-rose-500'
+  }`}
+>
               <svg className="w-4 h-4" fill={isWishlisted ? 'currentColor' : 'none'} viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
               </svg>
@@ -3267,15 +3421,29 @@ function ProductDetailView({ product, addToCart, cart, removeFromCart, setView, 
           <div className="lg:col-span-7 bg-white rounded-3xl border border-gray-200/80 shadow-xs p-5 sm:p-7 flex flex-col justify-between">
             <div>
               <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-[#0b5cff] bg-blue-50 border border-blue-100 px-2.5 py-1 rounded-lg">
-                  {product.category || 'Zippy Essentials'}
-                </span>
-                <a href="#zippy-reviews-section" className="flex items-center gap-1.5 bg-amber-50 border border-amber-200/80 text-amber-800 px-2.5 py-1 rounded-lg text-xs font-bold hover:bg-amber-100 transition">
-                  {renderStarSvg(true, 'w-3.5 h-3.5')}
-                  <span>{totalReviews > 0 ? avgRating : 'New'}</span>
-                  <span className="text-amber-700/70 font-medium">({totalReviews})</span>
-                </a>
-              </div>
+  <span className="text-[11px] font-bold uppercase tracking-wider text-[#0b5cff] bg-blue-50 border border-blue-100 px-2.5 py-1 rounded-lg">
+    {product.category || 'Zippy Essentials'}
+  </span>
+  <a
+    href="#zippy-reviews-section"
+    onClick={() => setShowReviewForm(true)}
+    className="flex items-center gap-2 bg-amber-50/80 hover:bg-amber-100/80 border border-amber-200/80 px-3 py-1 rounded-xl transition cursor-pointer"
+  >
+    <div className="flex items-center gap-0.5">
+      {[1, 2, 3, 4, 5].map((star) => (
+        <span key={star}>
+          {renderStarSvg(star <= Math.round(Number(avgRating)), 'w-3.5 h-3.5')}
+        </span>
+      ))}
+    </div>
+    <span className="text-xs font-bold text-gray-800">
+      {totalReviews > 0 ? avgRating : 'New'}
+    </span>
+    <span className="text-xs font-semibold text-gray-500">
+      ({totalReviews} {totalReviews === 1 ? 'rating' : 'ratings'})
+    </span>
+  </a>
+</div>
 
               <h1 className="text-2xl sm:text-3xl font-extrabold text-gray-900 leading-tight tracking-tight">
                 {product.title}
