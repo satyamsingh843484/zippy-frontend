@@ -385,6 +385,8 @@ export default function App() {
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [isCartOpen, setIsCartOpen] = useState(false);
+  const [isPaying, setIsPaying] = useState(false);
+
   // 1. App load hote hi pehle LocalStorage check karo
   const [cart, setCart] = useState(() => {
     const savedCart = localStorage.getItem('zippy_cart');
@@ -664,6 +666,13 @@ export default function App() {
   };
 
   const cartItemCount = cart.reduce((total, item) => total + item.quantity, 0);
+  const isMainTab = ['home', 'categories', 'help'].includes(view);
+  const showMobileNav =
+    (!user || user.role === 'CUSTOMER') &&
+    !isAuthOpen &&
+    !isPaying &&
+    !trackingStatus &&
+    (isMainTab || isCartOpen);
 
   return (
     <div className="min-h-screen bg-[#f8f7f4] text-[#0f172a] font-sans overflow-x-hidden selection:bg-indigo-200 selection:text-indigo-900 pb-28 md:pb-0 relative z-0">
@@ -888,12 +897,19 @@ export default function App() {
       {/* --- YAHAN ADD KIYA HAI NAYA FOOTER --- */}
       <Footer setView={setView} />
 
-      {(!user || user.role === 'CUSTOMER') && (
+      {showMobileNav && (
   <LiquidGlassMobileNav
     view={view}
-    setView={setView}
+    setView={(nextView) => {
+      setIsPaying(false);
+      setIsCartOpen(false);
+      setView(nextView);
+    }}
     isCartOpen={isCartOpen}
-    setIsCartOpen={setIsCartOpen}
+    setIsCartOpen={(open) => {
+      if (!open) setIsPaying(false);
+      setIsCartOpen(open);
+    }}
     cartItemCount={cartItemCount}
   />
 )}
@@ -907,10 +923,22 @@ export default function App() {
 )}
 
       {/* --- CART DRAWER --- */}
-      {isCartOpen && <CartDrawer cart={cart} setCart={setCart} user={user} setIsCartOpen={setIsCartOpen} setIsAuthOpen={setIsAuthOpen} addToCart={addToCart} removeFromCart={removeFromCart} startTracking={startTracking} />}
+{isCartOpen && (
+  <CartDrawer
+    cart={cart}
+    setCart={setCart}
+    user={user}
+    setIsCartOpen={setIsCartOpen}
+    setIsAuthOpen={setIsAuthOpen}
+    addToCart={addToCart}
+    removeFromCart={removeFromCart}
+    startTracking={startTracking}
+    setIsPaying={setIsPaying}
+  />
+)}
       {/* --- ULTRA PREMIUM INDUSTRY-LEVEL SUCCESS SCREEN --- */}
       {trackingStatus && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/60 backdrop-blur-md p-4 transition-opacity duration-500">
+        <div className="fixed inset-0 z-[200] flex items-center justify-center bg-slate-900/60 backdrop-blur-md p-4 transition-opacity duration-500">
           
           <div className="bg-white w-full max-w-md rounded-[2.5rem] overflow-hidden shadow-[0_30px_60px_-15px_rgba(0,0,0,0.5)] transform transition-all scale-100 animate-fade-in">
              
@@ -5675,7 +5703,7 @@ function ZippyCafeSection({ cart = [], addToCart, removeFromCart, onOpenCart }) 
   );
 }
 
-function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCart, removeFromCart, startTracking }) {
+function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCart, removeFromCart, startTracking, setIsPaying }) {
   const cartTotal = cart.reduce((total, item) => total + (item.price * item.quantity), 0);
   const inrTotal = parseFloat((cartTotal).toFixed(2));
   const saved = (cartTotal * 0.15).toFixed(2);
@@ -5705,6 +5733,11 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
   const [gstinError, setGstinError] = useState('');
 
   const [upsellProducts, setUpsellProducts] = useState([]);
+
+  const closeCart = () => {
+    setIsPaying?.(false);
+    setIsCartOpen(false);
+  };
 
   const AVAILABLE_COUPONS = [
     {
@@ -5787,7 +5820,10 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
     document.documentElement.style.overflow = 'hidden';
 
     const handleKeyDown = (e) => {
-      if (e.key === 'Escape') setIsCartOpen(false);
+      if (e.key === 'Escape') {
+        setIsPaying?.(false);
+        setIsCartOpen(false);
+      }
     };
     window.addEventListener('keydown', handleKeyDown);
 
@@ -5796,7 +5832,7 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
       document.documentElement.style.overflow = prevHtmlOverflow;
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [setIsCartOpen]);
+  }, [setIsCartOpen, setIsPaying]);
 
   useEffect(() => {
     let active = true;
@@ -5928,12 +5964,26 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
   const suggestedItems = upsellProducts.filter((p) => !cartIds.has(p._id || p.id)).slice(0, 6);
 
   const handleCheckout = async () => {
-    if (!user) { setIsCartOpen(false); setIsAuthOpen(true); return; }
+    if (!user) {
+      setIsPaying?.(false);
+      setIsCartOpen(false);
+      setIsAuthOpen(true);
+      return;
+    }
 
-    if (finalAmount <= 0) { alert("Invalid order amount."); return; }
+    if (finalAmount <= 0) {
+      alert("Invalid order amount.");
+      return;
+    }
+
+    setIsPaying?.(true);
 
     const res = await loadRazorpayScript();
-    if (!res) { alert("Razorpay SDK failed to load. Are you online?"); return; }
+    if (!res) {
+      setIsPaying?.(false);
+      alert("Razorpay SDK failed to load. Are you online?");
+      return;
+    }
 
     try {
       const orderData = await fetch(`${API_URL}/payment/create-order`, {
@@ -5942,7 +5992,11 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
         body: JSON.stringify({ amount: finalAmount })
       }).then((t) => t.json());
 
-      if (!orderData || !orderData.id) { alert("Server error! Cannot start payment."); return; }
+      if (!orderData || !orderData.id) {
+        setIsPaying?.(false);
+        alert("Server error! Cannot start payment.");
+        return;
+      }
 
       const options = {
         key: "rzp_test_T4Zw9v5VFk4BbP",
@@ -5952,6 +6006,11 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
         description: `Order total after ₹${actualDiscount + cappedCouponDiscount} Discount`,
         image: "https://images.unsplash.com/photo-1542838132-92c53300491e?w=100",
         order_id: orderData.id,
+        modal: {
+          ondismiss: function () {
+            setIsPaying?.(false);
+          }
+        },
         handler: async function (response) {
           const verifyData = await fetch(`${API_URL}/payment/verify-payment`, {
             method: 'POST',
@@ -5974,36 +6033,41 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
               })
             });
 
+            setIsPaying?.(false);
             setCart([]);
             setIsCartOpen(false);
             startTracking(response.razorpay_payment_id);
           } else {
+            setIsPaying?.(false);
             alert("Payment Verification Failed!");
           }
         },
         prefill: {
-  name: user?.name || "Zippy Customer",
-  email: user?.email || "customer@zippy.in",
-  contact: user?.phone || "9999999999",
-},
+          name: user?.name || "Zippy Customer",
+          email: user?.email || "customer@zippy.in",
+          contact: user?.phone || "9999999999",
+        },
         theme: { color: "#0b5cff" }
       };
 
       const paymentObject = new window.Razorpay(options);
       paymentObject.open();
-    } catch (error) { console.error(error); }
+    } catch (error) {
+      console.error(error);
+      setIsPaying?.(false);
+    }
   };
 
   return (
     <div
-      className="fixed inset-0 z-[9999] flex justify-end bg-slate-950/60 backdrop-blur-sm overflow-hidden"
+      className="fixed inset-0 z-[200] flex justify-end bg-slate-950/60 backdrop-blur-sm overflow-hidden"
       role="dialog"
       aria-modal="true"
       aria-label="Checkout Cart"
     >
       <div
         className="hidden sm:block flex-1 h-full cursor-pointer"
-        onClick={() => setIsCartOpen(false)}
+        onClick={closeCart}
       />
 
       <div className="w-full sm:w-[440px] h-[100dvh] bg-[#f4f6fb] sm:border-l sm:border-gray-200/80 shadow-[-16px_0_48px_rgba(15,23,42,0.22)] flex flex-col relative z-10 overflow-hidden font-sans">
@@ -6011,7 +6075,7 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
           <div className="flex items-center gap-3">
             <button
               type="button"
-              onClick={() => setIsCartOpen(false)}
+              onClick={closeCart}
               className="w-9 h-9 -ml-1 rounded-full bg-gray-50 hover:bg-gray-100 border border-gray-200/70 flex items-center justify-center text-gray-800 transition cursor-pointer"
               aria-label="Close cart"
             >
@@ -6032,7 +6096,7 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
           {cart.length > 0 && (
             <button
               type="button"
-              onClick={() => setIsCartOpen(false)}
+              onClick={closeCart}
               className="text-[12px] font-semibold text-[#0b5cff] hover:text-blue-700 cursor-pointer flex items-center gap-1 bg-blue-50/80 px-2.5 py-1.5 rounded-lg transition"
             >
               <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.4}>
@@ -6055,7 +6119,7 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
           </div>
         )}
 
-        <div className="flex-1 overflow-y-auto overscroll-contain hide-scroll px-3.5 pt-3.5 pb-8">
+        <div className="flex-1 overflow-y-auto overscroll-contain hide-scroll px-3.5 pt-3.5 pb-28 md:pb-8">
           {cart.length === 0 ? (
             <div className="flex flex-col items-center justify-center h-full text-center px-6">
               <div className="w-20 h-20 bg-white rounded-2xl flex items-center justify-center mb-4 border border-gray-200/80 text-gray-400 shadow-2xs">
@@ -6069,7 +6133,7 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
               </p>
               <button
                 type="button"
-                onClick={() => setIsCartOpen(false)}
+                onClick={closeCart}
                 className="mt-5 px-5 py-2.5 rounded-xl bg-[#0b5cff] hover:bg-blue-700 text-white text-[13px] font-semibold transition cursor-pointer"
               >
                 Browse Store
@@ -6149,7 +6213,7 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
                   </div>
                   <button
                     type="button"
-                    onClick={() => setIsCartOpen(false)}
+                    onClick={closeCart}
                     className="px-3 py-1.5 rounded-lg bg-white hover:bg-blue-50 text-[#0b5cff] border border-blue-200 text-[11px] font-bold transition cursor-pointer shrink-0 flex items-center gap-1"
                   >
                     <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.6}>
@@ -6678,7 +6742,7 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
               <span className="text-[10px] font-semibold text-gray-400 shrink-0">Razorpay · UPI</span>
             </div>
 
-            <div className="px-3 pt-2.5 pb-10 sm:pb-4">
+            <div className="px-3 pt-2.5 pb-24 md:pb-4">
               <button
                 type="button"
                 onClick={handleCheckout}
