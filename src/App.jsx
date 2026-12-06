@@ -123,25 +123,37 @@ function LiquidGlassMobileNav({
         <svg
           className="w-[22px] h-[22px] transition-transform duration-200"
           viewBox="0 0 24 24"
-          fill={active ? 'currentColor' : 'none'}
+          fill="none"
           stroke="currentColor"
-          strokeWidth={active ? 1.6 : 2}
+          strokeWidth={active ? 2.1 : 1.9}
+          strokeLinecap="round"
+          strokeLinejoin="round"
         >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            d="M12 21a9 9 0 100-18 9 9 0 000 18z"
+          <path d="M4.75 11V10a7.25 7.25 0 0114.5 0v1" />
+          <rect
+            x="3"
+            y="11"
+            width="3.5"
+            height="5.5"
+            rx="1.75"
+            fill={active ? 'currentColor' : 'none'}
           />
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            d="M12 15a3 3 0 100-6 3 3 0 000 6z"
-            fill={active ? '#ffffff' : 'none'}
+          <rect
+            x="17.5"
+            y="11"
+            width="3.5"
+            height="5.5"
+            rx="1.75"
+            fill={active ? 'currentColor' : 'none'}
           />
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            d="M5.64 5.64l3.53 3.53m5.66 5.66l3.53 3.53M18.36 5.64l-3.53 3.53m-5.66 5.66l-3.53 3.53"
+          <path d="M19.25 16.5c0 2.1-1.6 3.5-4.25 3.5h-1" />
+          <rect
+            x="10.5"
+            y="18.75"
+            width="3.5"
+            height="2.5"
+            rx="1.25"
+            fill={active ? 'currentColor' : 'none'}
           />
         </svg>
       ),
