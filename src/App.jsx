@@ -6617,7 +6617,7 @@ function AuthComponent({ onLogin, onClose }) {
           </div>
 
           {/* Fixed Aspect Container so rider helmet NEVER clips */}
-          <div className="relative w-full max-w-[340px] lg:max-w-[440px] h-[100px] sm:h-[120px] lg:h-[210px] rounded-2xl bg-white/10 backdrop-blur-md border border-white/15 overflow-hidden shadow-2xl">
+          <div className="relative w-full max-w-[340px] lg:max-w-[440px] h-[168px] sm:h-[120px] lg:h-[210px] rounded-2xl bg-white/10 backdrop-blur-md border border-white/15 overflow-hidden shadow-2xl">
             <div className="zippy-float absolute top-2 right-2.5 z-20 bg-white text-[#0f172a] px-2 py-0.5 lg:px-2.5 lg:py-1 rounded-full shadow-lg flex items-center gap-1.5">
               <span className="w-1.5 h-1.5 lg:w-2 lg:h-2 rounded-full bg-emerald-500 animate-pulse" />
               <span className="text-[9px] lg:text-[10px] font-extrabold">
