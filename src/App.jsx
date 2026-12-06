@@ -217,7 +217,7 @@ function LiquidGlassMobileNav({
   const activeLightX = isDragging ? lightX : activeIdx * slotWidthPct + slotWidthPct / 2;
 
   return (
-    <div className="md:hidden fixed bottom-6 inset-x-4 z-[9999] flex justify-center pointer-events-none select-none">
+    <div className="md:hidden fixed bottom-8 inset-x-4 z-[9999] flex justify-center pointer-events-none select-none">
       <style>{`
         .zippy-clear-glass {
           background: linear-gradient(
@@ -6706,7 +6706,7 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
               <span className="text-[10px] font-semibold text-gray-400 shrink-0">Razorpay · UPI</span>
             </div>
 
-            <div className="px-3 pt-2.5 pb-24 md:pb-4">
+            <div className="px-3 pt-2.5 pb-26 md:pb-4">
               <button
                 type="button"
                 onClick={handleCheckout}
