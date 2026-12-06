@@ -6083,7 +6083,7 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
           </div>
         )}
 
-        <div className="flex-1 overflow-y-auto overscroll-contain hide-scroll px-3.5 pt-3.5 pb-28 md:pb-8">
+        <div className="flex-1 overflow-y-auto overscroll-contain hide-scroll px-3.5 pt-3.5 pb-56 md:pb-36">
           {cart.length === 0 ? (
             <div className="flex flex-col items-center justify-center h-full text-center px-6">
               <div className="w-20 h-20 bg-white rounded-2xl flex items-center justify-center mb-4 border border-gray-200/80 text-gray-400 shadow-2xs">
@@ -6692,33 +6692,47 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
         </div>
 
         {cart.length > 0 && (
-          <div className="bg-white border-t border-gray-200/80 shadow-[0_-6px_20px_rgba(0,0,0,0.06)] shrink-0 z-30">
-            <div className="px-4 py-2 border-b border-gray-100 flex items-center justify-between text-[11px]">
-              <div className="flex items-center gap-1.5 text-gray-600 truncate">
-                <svg className="w-3.5 h-3.5 text-[#0b5cff] shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
-                </svg>
-                <span className="font-semibold text-gray-800 truncate">
-                  {user ? `Delivering to ${user.name}` : 'Login to select address'}
-                </span>
-              </div>
-              <span className="text-[10px] font-semibold text-gray-400 shrink-0">Razorpay · UPI</span>
-            </div>
+          <div className="pointer-events-none absolute bottom-0 inset-x-0 z-30 bg-gradient-to-t from-[#f4f6fb] via-[#f4f6fb]/92 to-transparent pt-8 px-4 pb-[118px] md:pb-5">
+            <div className="pointer-events-auto mx-auto w-full max-w-[368px] md:max-w-none flex items-center gap-2.5">
+              {/* LEFT PILL: Address & Payment */}
+              <div className="flex-1 min-w-0 h-[54px] rounded-full bg-white border border-slate-200/90 shadow-[0_10px_26px_rgba(15,23,42,0.08),0_2px_6px_rgba(15,23,42,0.04)] pl-2 pr-3.5 flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-full bg-[#eef4ff] text-[#0b5cff] flex items-center justify-center shrink-0">
+                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                  </svg>
+                </div>
 
-            <div className="px-3 pt-2.5 pb-28 md:pb-4">
+                <div className="min-w-0 flex-1">
+                  <p className="text-[12px] font-extrabold text-slate-900 truncate leading-tight">
+                    {user ? user.name : 'Add Address'}
+                  </p>
+                  <div className="flex items-center gap-1 mt-0.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
+                    <span className="text-[10px] font-semibold text-slate-500 truncate leading-none">
+                      Razorpay · UPI
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* RIGHT PILL: Standalone Place Order Button */}
               <button
                 type="button"
                 onClick={handleCheckout}
-                className="w-full bg-[#0b5cff] hover:bg-blue-700 active:scale-[0.99] text-white rounded-xl px-4 py-3 transition flex items-center justify-between cursor-pointer"
+                className="shrink-0 h-[54px] pl-4 pr-2 rounded-full bg-[#0b5cff] hover:bg-[#094bd6] active:scale-[0.96] text-white shadow-[0_12px_26px_rgba(11,92,255,0.32)] transition-all duration-150 cursor-pointer flex items-center gap-3 group"
               >
                 <div className="text-left tabular-nums">
-                  <span className="text-[15px] font-bold block leading-none">₹{finalAmount}</span>
-                  <span className="text-[10px] font-medium text-blue-100 uppercase tracking-wide">Total</span>
+                  <span className="text-[13px] font-extrabold block leading-none tracking-tight">
+                    {user ? 'Place Order' : 'Login'}
+                  </span>
+                  <span className="text-[10.5px] font-bold text-blue-100 block leading-none mt-1">
+                    ₹{finalAmount}
+                  </span>
                 </div>
-                <span className="flex items-center gap-1 text-[14px] font-bold">
-                  {user ? 'Place Order' : 'Login to Proceed'}
-                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+
+                <span className="w-9 h-9 rounded-full bg-white text-[#0b5cff] shadow-xs flex items-center justify-center shrink-0 group-hover:translate-x-0.5 transition-transform">
+                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.8}>
                     <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
                   </svg>
                 </span>
