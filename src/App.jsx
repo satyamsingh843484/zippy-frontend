@@ -6551,7 +6551,7 @@ function AuthComponent({ onLogin, onClose }) {
         }
         @keyframes zippyFloat {
           0%, 100% { transform: translateY(0px); }
-          50% { transform: translateY(-5px); }
+          50% { transform: translateY(-4px); }
         }
         @keyframes zippyCheckPop {
           0% { transform: scale(0.5); opacity: 0; }
@@ -6581,20 +6581,20 @@ function AuthComponent({ onLogin, onClose }) {
       {/* =========================================================
           LEFT (LAPTOP) / TOP HERO (MOBILE): BRAND + RIDER ANIMATION
       ========================================================= */}
-      <div className="zippy-hero-enter relative w-full lg:w-[48%] shrink-0 bg-gradient-to-br from-[#0b5cff] via-[#0845c9] to-[#05267a] text-white px-6 pt-5 pb-7 lg:p-12 flex flex-col justify-between overflow-hidden">
+      <div className="zippy-hero-enter relative w-full lg:w-[48%] shrink-0 bg-gradient-to-br from-[#0b5cff] via-[#0845c9] to-[#05267a] text-white px-5 pt-3.5 pb-6 lg:p-12 flex flex-col justify-between overflow-hidden">
         <div className="absolute -top-20 -left-20 w-72 h-72 rounded-full bg-cyan-400/20 blur-3xl pointer-events-none" />
         <div className="absolute -bottom-24 -right-16 w-80 h-80 rounded-full bg-indigo-300/20 blur-3xl pointer-events-none" />
 
-        {/* Clean, consistent Zippy Wordmark (No square box) */}
+        {/* Clean Zippy Wordmark */}
         <div className="relative z-20 flex items-center justify-between">
           <div className="flex flex-col">
             <div className="flex items-baseline gap-0.5">
-              <span className="text-3xl lg:text-4xl font-black tracking-[-0.05em] leading-none text-white">
+              <span className="text-2xl lg:text-4xl font-black tracking-[-0.05em] leading-none text-white">
                 zippy
               </span>
-              <span className="w-2 h-2 rounded-full bg-yellow-300 inline-block mb-0.5" />
+              <span className="w-1.5 h-1.5 lg:w-2 lg:h-2 rounded-full bg-yellow-300 inline-block mb-0.5" />
             </div>
-            <span className="text-[10px] font-bold uppercase tracking-[0.22em] text-blue-200/90 mt-1">
+            <span className="text-[9px] lg:text-[10px] font-bold uppercase tracking-[0.22em] text-blue-200/90 mt-0.5 lg:mt-1">
               10-Min Delivery
             </span>
           </div>
@@ -6604,7 +6604,7 @@ function AuthComponent({ onLogin, onClose }) {
               type="button"
               onClick={handleCloseAnimated}
               aria-label="Close login"
-              className="lg:hidden w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 active:scale-95 backdrop-blur-md border border-white/20 flex items-center justify-center text-white transition cursor-pointer"
+              className="lg:hidden w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 active:scale-95 backdrop-blur-md border border-white/20 flex items-center justify-center text-white transition cursor-pointer"
             >
               <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
@@ -6614,7 +6614,7 @@ function AuthComponent({ onLogin, onClose }) {
         </div>
 
         {/* Animated Delivery Man on Scooter Stage */}
-        <div className="relative z-10 my-3 lg:my-auto flex flex-col items-center">
+        <div className="relative z-10 mt-2.5 mb-0.5 lg:my-auto flex flex-col items-center">
           <div className="hidden lg:block text-center mb-8 max-w-md">
             <span className="inline-flex items-center gap-1.5 bg-white/15 backdrop-blur-md border border-white/20 px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider mb-4">
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
@@ -6626,15 +6626,16 @@ function AuthComponent({ onLogin, onClose }) {
             </h2>
           </div>
 
-          <div className="relative w-full max-w-[340px] lg:max-w-[440px] h-[132px] lg:h-[210px] rounded-2xl bg-white/10 backdrop-blur-md border border-white/15 overflow-hidden shadow-2xl">
-            <div className="zippy-float absolute top-2.5 right-3 z-20 bg-white text-[#0f172a] px-2.5 py-1 rounded-full shadow-lg flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              <span className="text-[10px] font-extrabold">
+          {/* Fixed Aspect Container so rider helmet NEVER clips */}
+          <div className="relative w-full max-w-[340px] lg:max-w-[440px] h-[100px] sm:h-[120px] lg:h-[210px] rounded-2xl bg-white/10 backdrop-blur-md border border-white/15 overflow-hidden shadow-2xl">
+            <div className="zippy-float absolute top-2 right-2.5 z-20 bg-white text-[#0f172a] px-2 py-0.5 lg:px-2.5 lg:py-1 rounded-full shadow-lg flex items-center gap-1.5">
+              <span className="w-1.5 h-1.5 lg:w-2 lg:h-2 rounded-full bg-emerald-500 animate-pulse" />
+              <span className="text-[9px] lg:text-[10px] font-extrabold">
                 {successUser ? 'On the way!' : 'Arriving in 10 min'}
               </span>
             </div>
 
-            <svg viewBox="0 0 420 190" className="w-full h-full" preserveAspectRatio="xMidYMax slice">
+            <svg viewBox="0 0 420 190" className="w-full h-full" preserveAspectRatio="xMidYMid meet">
               <g className="zippy-skyline" opacity="0.22" fill="#ffffff">
                 <g>
                   <rect x="10" y="75" width="34" height="80" rx="3" />
@@ -6671,7 +6672,6 @@ function AuthComponent({ onLogin, onClose }) {
 
               <ellipse cx="220" cy="158" rx="68" ry="6" fill="#020617" opacity="0.4" />
 
-              {/* Rider accelerates away on successful login */}
               <g className={successUser ? 'zippy-bike-zoom' : ''}>
                 <g className="zippy-bike" transform="translate(135, 42)">
                   <g className="zippy-wheel">
@@ -6713,10 +6713,6 @@ function AuthComponent({ onLogin, onClose }) {
               </g>
             </svg>
           </div>
-
-          <p className="lg:hidden text-center text-xs font-bold text-blue-100 mt-3">
-            Groceries & Cafe delivered in <span className="text-yellow-300">10 minutes</span>
-          </p>
         </div>
 
         <div className="hidden lg:flex relative z-10 items-center justify-between text-xs font-semibold text-blue-100/85 border-t border-white/15 pt-5">
@@ -6729,7 +6725,7 @@ function AuthComponent({ onLogin, onClose }) {
       {/* =========================================================
           RIGHT (LAPTOP) / BOTTOM (MOBILE): FORM OR SUCCESS STATE
       ========================================================= */}
-      <div className="zippy-panel-enter relative flex-1 bg-white rounded-t-3xl lg:rounded-none -mt-4 lg:mt-0 z-20 overflow-y-auto overscroll-contain flex flex-col justify-between px-6 py-6 sm:px-10 lg:px-14 lg:py-10 shadow-[0_-12px_30px_rgba(0,0,0,0.12)] lg:shadow-none">
+      <div className="zippy-panel-enter relative flex-1 bg-white rounded-t-3xl lg:rounded-none -mt-3.5 lg:mt-0 z-20 overflow-y-auto overscroll-contain flex flex-col justify-center px-5 py-4 sm:px-10 lg:px-14 lg:py-10 shadow-[0_-12px_30px_rgba(0,0,0,0.12)] lg:shadow-none">
         {onClose && !successUser && (
           <button
             type="button"
@@ -6744,7 +6740,6 @@ function AuthComponent({ onLogin, onClose }) {
         )}
 
         {successUser ? (
-          /* Post-Login Premium Celebration View */
           <div className="w-full max-w-[380px] mx-auto my-auto text-center py-8">
             <div className="zippy-check-pop w-20 h-20 rounded-full bg-emerald-50 border-2 border-emerald-200 flex items-center justify-center mx-auto mb-5 shadow-[0_12px_30px_rgba(16,185,129,0.2)]">
               <svg className="w-10 h-10 text-emerald-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
@@ -6762,13 +6757,13 @@ function AuthComponent({ onLogin, onClose }) {
             </p>
           </div>
         ) : (
-          /* Main Auth Form */
-          <div className="w-full max-w-[400px] mx-auto my-auto">
-            <div className="grid grid-cols-2 bg-[#f4f7fc] p-1 rounded-2xl border border-gray-200/80 mb-5">
+          <div className="w-full max-w-[400px] mx-auto">
+            {/* Sign In / Create Account Toggle */}
+            <div className="grid grid-cols-2 bg-[#f4f7fc] p-1 rounded-2xl border border-gray-200/80 mb-3.5 lg:mb-5">
               <button
                 type="button"
                 onClick={() => switchMode('login')}
-                className={`py-2.5 rounded-xl text-xs font-extrabold transition cursor-pointer ${
+                className={`py-2 lg:py-2.5 rounded-xl text-xs font-extrabold transition cursor-pointer ${
                   authMode === 'login'
                     ? 'bg-white text-[#0b5cff] shadow-xs border border-gray-200/70'
                     : 'text-slate-500 hover:text-gray-800'
@@ -6779,7 +6774,7 @@ function AuthComponent({ onLogin, onClose }) {
               <button
                 type="button"
                 onClick={() => switchMode('signup')}
-                className={`py-2.5 rounded-xl text-xs font-extrabold transition cursor-pointer ${
+                className={`py-2 lg:py-2.5 rounded-xl text-xs font-extrabold transition cursor-pointer ${
                   authMode === 'signup'
                     ? 'bg-white text-[#0b5cff] shadow-xs border border-gray-200/70'
                     : 'text-slate-500 hover:text-gray-800'
@@ -6789,11 +6784,11 @@ function AuthComponent({ onLogin, onClose }) {
               </button>
             </div>
 
-            <div className="mb-5">
-              <h3 className="text-2xl sm:text-3xl font-black text-[#0f172a] tracking-tight leading-tight">
+            <div className="mb-3 lg:mb-5">
+              <h3 className="text-xl sm:text-2xl lg:text-3xl font-black text-[#0f172a] tracking-tight leading-tight">
                 {authMode === 'login' ? 'Welcome back' : 'Create account'}
               </h3>
-              <p className="text-xs sm:text-sm text-slate-500 font-medium mt-1">
+              <p className="text-[11px] sm:text-xs lg:text-sm text-slate-500 font-medium mt-0.5 lg:mt-1">
                 {authMode === 'login'
                   ? 'Sign in with email, Google, or your mobile number.'
                   : 'Join Zippy for 10-minute grocery & cafe deliveries.'}
@@ -6801,23 +6796,23 @@ function AuthComponent({ onLogin, onClose }) {
             </div>
 
             {errorMsg && (
-              <div className="mb-4 p-3 rounded-xl bg-red-50 border border-red-200 text-xs font-semibold text-red-600">
+              <div className="mb-3 p-2.5 rounded-xl bg-red-50 border border-red-200 text-xs font-semibold text-red-600">
                 {errorMsg}
               </div>
             )}
 
-            <form onSubmit={handleEmailSubmit} className="space-y-3">
+            <form onSubmit={handleEmailSubmit} className="space-y-2.5 lg:space-y-3">
               {authMode === 'signup' && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-2 gap-2">
                   <input
                     type="text"
                     required
                     placeholder="Full Name"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    className="w-full h-12 bg-[#f4f7fc] border border-gray-200/90 focus:border-[#0b5cff] focus:bg-white rounded-xl px-4 text-sm font-semibold text-[#0f172a] placeholder-slate-400 outline-none transition"
+                    className="w-full h-10 lg:h-12 bg-[#f4f7fc] border border-gray-200/90 focus:border-[#0b5cff] focus:bg-white rounded-xl px-3.5 text-xs lg:text-sm font-semibold text-[#0f172a] placeholder-slate-400 outline-none transition"
                   />
-                  <div className="grid grid-cols-2 gap-1 bg-[#f4f7fc] p-1 rounded-xl border border-gray-200/90 h-12">
+                  <div className="grid grid-cols-2 gap-1 bg-[#f4f7fc] p-1 rounded-xl border border-gray-200/90 h-10 lg:h-12">
                     {[
                       { id: 'CUSTOMER', label: 'Customer' },
                       { id: 'SELLER', label: 'Partner' },
@@ -6826,7 +6821,7 @@ function AuthComponent({ onLogin, onClose }) {
                         key={item.id}
                         type="button"
                         onClick={() => setRole(item.id)}
-                        className={`rounded-lg text-xs font-extrabold transition cursor-pointer ${
+                        className={`rounded-lg text-[11px] lg:text-xs font-extrabold transition cursor-pointer ${
                           role === item.id
                             ? 'bg-white text-[#0b5cff] shadow-2xs'
                             : 'text-slate-500 hover:text-gray-800'
@@ -6845,7 +6840,7 @@ function AuthComponent({ onLogin, onClose }) {
                 placeholder="Email address"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="w-full h-12 bg-[#f4f7fc] border border-gray-200/90 focus:border-[#0b5cff] focus:bg-white rounded-xl px-4 text-sm font-semibold text-[#0f172a] placeholder-slate-400 outline-none transition"
+                className="w-full h-10 lg:h-12 bg-[#f4f7fc] border border-gray-200/90 focus:border-[#0b5cff] focus:bg-white rounded-xl px-3.5 text-xs lg:text-sm font-semibold text-[#0f172a] placeholder-slate-400 outline-none transition"
               />
 
               <div className="relative">
@@ -6855,12 +6850,12 @@ function AuthComponent({ onLogin, onClose }) {
                   placeholder={authMode === 'signup' ? 'Create password (min 6 chars)' : 'Password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full h-12 bg-[#f4f7fc] border border-gray-200/90 focus:border-[#0b5cff] focus:bg-white rounded-xl pl-4 pr-16 text-sm font-semibold text-[#0f172a] placeholder-slate-400 outline-none transition"
+                  className="w-full h-10 lg:h-12 bg-[#f4f7fc] border border-gray-200/90 focus:border-[#0b5cff] focus:bg-white rounded-xl pl-3.5 pr-14 text-xs lg:text-sm font-semibold text-[#0f172a] placeholder-slate-400 outline-none transition"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 hover:text-[#0b5cff] cursor-pointer"
+                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[11px] lg:text-xs font-bold text-slate-400 hover:text-[#0b5cff] cursor-pointer"
                 >
                   {showPassword ? 'Hide' : 'Show'}
                 </button>
@@ -6869,7 +6864,7 @@ function AuthComponent({ onLogin, onClose }) {
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full h-12 rounded-xl bg-[#0b5cff] hover:bg-blue-700 active:scale-[0.985] text-white text-sm font-extrabold tracking-wide transition cursor-pointer shadow-[0_10px_24px_rgba(11,92,255,0.28)] disabled:opacity-60"
+                className="w-full h-10 lg:h-12 rounded-xl bg-[#0b5cff] hover:bg-blue-700 active:scale-[0.985] text-white text-xs lg:text-sm font-extrabold tracking-wide transition cursor-pointer shadow-[0_10px_24px_rgba(11,92,255,0.28)] disabled:opacity-60"
               >
                 {loading
                   ? 'Signing in...'
@@ -6879,7 +6874,7 @@ function AuthComponent({ onLogin, onClose }) {
               </button>
             </form>
 
-            <div className="flex items-center gap-3 my-5">
+            <div className="flex items-center gap-3 my-3.5 lg:my-5">
               <div className="h-px bg-gray-200 flex-1" />
               <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
                 Or continue instantly with
@@ -6887,12 +6882,12 @@ function AuthComponent({ onLogin, onClose }) {
               <div className="h-px bg-gray-200 flex-1" />
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-2.5 lg:gap-3">
               <button
                 type="button"
                 disabled={loading}
                 onClick={handleGoogleLogin}
-                className="w-full h-12 px-3 rounded-xl bg-white hover:bg-[#f4f7fc] active:scale-[0.98] border border-gray-200/90 text-[#0f172a] font-bold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer transition shadow-2xs disabled:opacity-60"
+                className="w-full h-10 lg:h-12 px-3 rounded-xl bg-white hover:bg-[#f4f7fc] active:scale-[0.98] border border-gray-200/90 text-[#0f172a] font-bold text-xs lg:text-sm flex items-center justify-center gap-2 cursor-pointer transition shadow-2xs disabled:opacity-60"
               >
                 <svg className="w-4 h-4 shrink-0" viewBox="0 0 48 48">
                   <path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.6 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 8 3l5.7-5.7C34 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.7-.4-3.9z" />
@@ -6907,7 +6902,7 @@ function AuthComponent({ onLogin, onClose }) {
                 type="button"
                 disabled={loading}
                 onClick={handlePhoneButtonClick}
-                className="w-full h-12 px-3 rounded-xl bg-white hover:bg-[#f4f7fc] active:scale-[0.98] border border-gray-200/90 text-[#0f172a] font-bold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer transition shadow-2xs disabled:opacity-60"
+                className="w-full h-10 lg:h-12 px-3 rounded-xl bg-white hover:bg-[#f4f7fc] active:scale-[0.98] border border-gray-200/90 text-[#0f172a] font-bold text-xs lg:text-sm flex items-center justify-center gap-2 cursor-pointer transition shadow-2xs disabled:opacity-60"
               >
                 <svg className="w-4 h-4 text-[#0b5cff] shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
                   <path strokeLinecap="round" strokeLinejoin="round" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z" />
@@ -6920,7 +6915,7 @@ function AuthComponent({ onLogin, onClose }) {
               <div className="pe_signin_button" data-client-id={PHONE_EMAIL_CLIENT_ID} />
             </div>
 
-            <p className="text-center text-xs font-medium text-slate-500 mt-5 pb-2">
+            <p className="text-center text-xs font-medium text-slate-500 mt-3.5 lg:mt-5">
               {authMode === 'login' ? (
                 <>
                   New to Zippy?{' '}
