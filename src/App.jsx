@@ -1180,7 +1180,12 @@ export default function App() {
   const [savedAddresses, setSavedAddresses] = useState([]);
   const [selectedAddress, setSelectedAddress] = useState(null);
   const [isAddressModalOpen, setIsAddressModalOpen] = useState(false);
+  const [addressModalMode, setAddressModalMode] = useState('list');
 
+  const openAddressModal = (mode = 'list') => {
+    setAddressModalMode(mode);
+    setIsAddressModalOpen(true);
+  };
   const userKey = user?._id || user?.id || user?.email || 'guest';
 
   const handleSelectAddress = (addr) => {
@@ -1778,7 +1783,7 @@ export default function App() {
     savedAddresses={savedAddresses}
     selectedAddress={selectedAddress}
     onSelectAddress={handleSelectAddress}
-    onOpenAddressModal={() => setIsAddressModalOpen(true)}
+    onOpenAddressModal={openAddressModal}
     onDeleteAddress={handleDeleteAddress}
   />
 )}
@@ -1849,6 +1854,7 @@ export default function App() {
         onAddAddress={handleAddAddress}
         onDeleteAddress={handleDeleteAddress}
         user={user}
+        initialMode={addressModalMode}
       />
       {/* --- ULTRA PREMIUM INDUSTRY-LEVEL SUCCESS SCREEN --- */}
       {trackingStatus && (
@@ -1950,6 +1956,7 @@ function AddressManagerModal({
   onAddAddress,
   onDeleteAddress,
   user,
+  initialMode = 'list',
 }) {
   const [showAddForm, setShowAddForm] = useState(addresses.length === 0);
   const [detectingGps, setDetectingGps] = useState(false);
@@ -1969,7 +1976,7 @@ function AddressManagerModal({
 
   useEffect(() => {
     if (isOpen) {
-      setShowAddForm(addresses.length === 0);
+      setShowAddForm(initialMode === 'add' || addresses.length === 0);
       setFormError('');
       setForm((prev) => ({
         ...prev,
@@ -1977,7 +1984,15 @@ function AddressManagerModal({
         phone: prev.phone || user?.phone || '',
       }));
     }
-  }, [isOpen, addresses.length, user]);
+  }, [isOpen, initialMode, addresses.length, user]);
+  useEffect(() => {
+    if (!isOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -9987,7 +10002,7 @@ function SellerStatusView({ user, onLogout }) {
 }
 
 /* =========================================
-   ULTRA-PREMIUM ACCOUNT VIEW (ZERO-GAP BENTO + 2-COL GRID)
+   ULTRA-PREMIUM ACCOUNT VIEW (DESKTOP + MOBILE)
 ========================================= */
 function AccountView({
   user,
@@ -10000,36 +10015,68 @@ function AccountView({
   onDeleteAddress,
 }) {
   const [myOrders, setMyOrders] = useState([]);
-  const [filterTab, setFilterTab] = useState('ALL'); // ALL | ACTIVE | DELIVERED
-  const [orderSearch, setOrderSearch] = useState('');
-  const [currentPage, setCurrentPage] = useState(1);
-  const ORDERS_PER_PAGE = 6;
-
-  const [copiedId, setCopiedId] = useState(null);
+  const [filterTab, setFilterTab] = useState('ALL');
+  const [showAllOrders, setShowAllOrders] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [showAllAddresses, setShowAllAddresses] = useState(false);
 
-  // Extra Frontend Modals (No Backend Needed)
+  // Modals
+  const [showSettingsModal, setShowSettingsModal] = useState(false);
+  const [showPlusModal, setShowPlusModal] = useState(false);
   const [showHelpModal, setShowHelpModal] = useState(false);
-  const [helpOrderId, setHelpOrderId] = useState(null);
-  const [receiptOrder, setReceiptOrder] = useState(null);
-  const [showReferModal, setShowReferModal] = useState(false);
+  const [activeOrderModal, setActiveOrderModal] = useState(null);
   const [copiedRefer, setCopiedRefer] = useState(false);
 
+  // Persistent Settings Preferences
+  const [prefs, setPrefs] = useState(() => {
+    try {
+      return (
+        JSON.parse(localStorage.getItem('zippy_user_prefs')) || {
+          orderAlerts: true,
+          whatsappUpdates: true,
+          soundEffects: false,
+        }
+      );
+    } catch {
+      return { orderAlerts: true, whatsappUpdates: true, soundEffects: false };
+    }
+  });
+
+  const togglePref = (key) => {
+    setPrefs((prev) => {
+      const updated = { ...prev, [key]: !prev[key] };
+      localStorage.setItem('zippy_user_prefs', JSON.stringify(updated));
+      return updated;
+    });
+  };
+
+  // Lock background scroll whenever any Account modal is open
+  const anyModalOpen =
+    showSettingsModal || showPlusModal || showHelpModal || Boolean(activeOrderModal);
+
+  useEffect(() => {
+    if (!anyModalOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [anyModalOpen]);
+
   const currentUserId = user?._id || user?.id || user?.email;
-  const getAddrId = (a) => a?._id || a?.id;
 
   const fetchMyOrders = () => {
     fetch(`${API_URL}/orders/all`)
-      .then(res => res.json())
-      .then(data => {
+      .then((res) => res.json())
+      .then((data) => {
         const userOrders = data.filter(
-          o =>
+          (o) =>
             (o.customerId && currentUserId && o.customerId === currentUserId) ||
             o.customerName === user.name
         );
         setMyOrders(userOrders.sort((a, b) => b._id.localeCompare(a._id)));
       })
-      .catch(err => console.error(err));
+      .catch((err) => console.error(err));
   };
 
   useEffect(() => {
@@ -10038,9 +10085,7 @@ function AccountView({
     return () => clearInterval(interval);
   }, []);
 
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [filterTab, orderSearch]);
+  if (!user) return null;
 
   const handleManualRefresh = () => {
     setIsRefreshing(true);
@@ -10048,57 +10093,66 @@ function AccountView({
     setTimeout(() => setIsRefreshing(false), 600);
   };
 
-  const handleCopyOrderId = (id) => {
-    const shortId = id ? id.substring(id.length - 6).toUpperCase() : '---';
-    navigator.clipboard?.writeText(`#${shortId}`);
-    setCopiedId(id);
-    setTimeout(() => setCopiedId(null), 1500);
-  };
-
-  const getProgress = (status) => {
-    if (status === 'RECEIVED') return 25;
-    if (status === 'PACKING') return 50;
-    if (status === 'DISPATCHED') return 75;
-    if (status === 'DELIVERED') return 100;
-    return 10;
-  };
-
-  if (!user) return null;
-
+  const defaultAddress = selectedAddress || savedAddresses[0] || null;
   const totalSpent = myOrders.reduce((sum, o) => sum + Number(o.totalAmount || 0), 0);
-  const totalSaved = (totalSpent * 0.15).toFixed(0);
-  const activeOrdersCount = myOrders.filter(o => o.status !== 'DELIVERED').length;
+  const walletBalance = Math.round(totalSpent * 0.1);
+  const totalSaved = Math.round(totalSpent * 0.15);
   const referralCode = `ZIPPY-${user.name.replace(/\s+/g, '').substring(0, 4).toUpperCase()}50`;
 
-  const getLoyaltyTier = (spent) => {
-    if (spent >= 5000) return { name: 'Zippy VIP', next: null, progress: 100, badge: 'bg-amber-400 text-gray-950' };
-    if (spent >= 2000) return { name: 'Gold Member', next: 5000 - spent, progress: Math.min(100, (spent / 5000) * 100), badge: 'bg-yellow-300 text-gray-900' };
-    if (spent >= 500) return { name: 'Silver Member', next: 2000 - spent, progress: Math.min(100, (spent / 2000) * 100), badge: 'bg-slate-200 text-gray-900' };
-    return { name: 'Zippy Starter', next: 500 - spent, progress: Math.min(100, (spent / 500) * 100), badge: 'bg-blue-400/20 text-blue-200 border border-blue-300/30' };
+  const formatOrderDate = (order) => {
+    if (!order?.createdAt) return 'Recent order';
+    try {
+      return new Date(order.createdAt).toLocaleDateString('en-IN', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+      });
+    } catch {
+      return 'Recent order';
+    }
   };
 
-  const tier = getLoyaltyTier(totalSpent);
+  const getStatusMeta = (status) => {
+    const s = String(status || '').toUpperCase();
+    if (s === 'DELIVERED') {
+      return {
+        label: 'Delivered',
+        pill: 'bg-emerald-50 text-emerald-700 border-emerald-200/70',
+        progress: 100,
+      };
+    }
+    if (s === 'DISPATCHED') {
+      return {
+        label: 'Shipped',
+        pill: 'bg-blue-50 text-[#0b5cff] border-blue-200/70',
+        progress: 75,
+      };
+    }
+    if (s === 'CANCELLED') {
+      return {
+        label: 'Cancelled',
+        pill: 'bg-rose-50 text-rose-600 border-rose-200/70',
+        progress: 0,
+      };
+    }
+    return {
+      label: s === 'PACKING' ? 'Packing' : 'Processing',
+      pill: 'bg-amber-50 text-amber-700 border-amber-200/70',
+      progress: s === 'PACKING' ? 50 : 25,
+    };
+  };
 
-  const filteredOrders = myOrders.filter(o => {
-    const matchesTab =
-      filterTab === 'ALL' ||
-      (filterTab === 'ACTIVE' && o.status !== 'DELIVERED') ||
-      (filterTab === 'DELIVERED' && o.status === 'DELIVERED');
-
-    const q = orderSearch.trim().toLowerCase();
-    if (!q) return matchesTab;
-
-    const idMatch = o._id?.toLowerCase().includes(q);
-    const itemMatch = o.items?.some(item => item.title?.toLowerCase().includes(q));
-    return matchesTab && (idMatch || itemMatch);
+  const filteredOrders = myOrders.filter((o) => {
+    const s = String(o.status || '').toUpperCase();
+    if (filterTab === 'ALL') return true;
+    if (filterTab === 'PROCESSING') return s === 'RECEIVED' || s === 'PACKING';
+    if (filterTab === 'SHIPPED') return s === 'DISPATCHED';
+    if (filterTab === 'DELIVERED') return s === 'DELIVERED';
+    if (filterTab === 'CANCELLED') return s === 'CANCELLED';
+    return true;
   });
 
-  const totalPages = Math.max(1, Math.ceil(filteredOrders.length / ORDERS_PER_PAGE));
-  const safePage = Math.min(currentPage, totalPages);
-  const paginatedOrders = filteredOrders.slice(
-    (safePage - 1) * ORDERS_PER_PAGE,
-    safePage * ORDERS_PER_PAGE
-  );
+  const visibleOrders = showAllOrders ? filteredOrders : filteredOrders.slice(0, 2);
 
   const steps = [
     { label: 'Placed', min: 25 },
@@ -10108,663 +10162,798 @@ function AccountView({
   ];
 
   return (
-    <div className="min-h-screen bg-[#f6f7fb] pb-32 relative z-10">
-      <div className="max-w-[1400px] mx-auto pt-6 md:pt-8 px-4 md:px-8 animate-fade-in-up">
+    <div className="min-h-screen bg-[#f4f7ff] pb-16 relative z-10 selection:bg-blue-100 selection:text-blue-900">
+      {/* Ambient Background Glow */}
+      <div className="fixed inset-0 overflow-hidden pointer-events-none -z-10">
+        <div className="absolute -top-24 -right-24 w-96 h-96 bg-blue-200/40 rounded-full blur-[110px]" />
+        <div className="absolute top-1/2 -left-24 w-80 h-80 bg-indigo-200/35 rounded-full blur-[110px]" />
+      </div>
 
-        {/* TOP NAVIGATION BAR */}
-        <div className="flex items-center justify-between mb-6">
+      <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 pt-4 md:pt-7 animate-fade-in-up">
+        {/* MOBILE TOP BAR */}
+        <div className="flex md:hidden items-center justify-between mb-4">
+          <button
+            type="button"
+            onClick={() => setView('home')}
+            className="w-10 h-10 rounded-full bg-white border border-slate-200/80 shadow-xs flex items-center justify-center text-slate-700 active:scale-95 transition cursor-pointer"
+            aria-label="Back to Home"
+          >
+            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.4}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
+            </svg>
+          </button>
+
+          <span className="text-lg font-black tracking-tight text-[#0b5cff]">zippy</span>
+
+          <button
+            type="button"
+            onClick={() => setShowSettingsModal(true)}
+            className="w-10 h-10 rounded-full bg-white border border-slate-200/80 shadow-xs flex items-center justify-center text-slate-700 active:scale-95 transition cursor-pointer"
+            aria-label="Account Settings"
+          >
+            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"
+              />
+              <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+            </svg>
+          </button>
+        </div>
+
+        {/* DESKTOP HEADER BAR */}
+        <div className="hidden md:flex items-center justify-between mb-6">
           <div className="flex items-center gap-3.5">
             <button
+              type="button"
               onClick={() => setView('home')}
-              className="w-10 h-10 bg-white rounded-full flex items-center justify-center shadow-sm border border-gray-200 text-gray-800 hover:bg-[#0b5cff] hover:text-white hover:border-[#0b5cff] transition-all cursor-pointer active:scale-95"
+              className="w-10 h-10 rounded-full bg-white border border-slate-200/80 shadow-xs flex items-center justify-center text-slate-700 hover:bg-[#0b5cff] hover:text-white hover:border-[#0b5cff] transition cursor-pointer"
+              aria-label="Back to Store"
             >
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M15 19l-7-7 7-7" />
+              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.4}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
               </svg>
             </button>
             <div>
-              <h1 className="text-2xl md:text-3xl font-black text-gray-900 tracking-tight leading-none">My Account</h1>
-              <p className="text-xs font-bold text-gray-400 mt-1">Zippy Profile & Live Tracking</p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2.5">
-            <button
-              onClick={handleManualRefresh}
-              className="flex items-center gap-1.5 bg-white border border-gray-200 text-gray-700 hover:text-[#0b5cff] hover:border-blue-200 px-3.5 py-2 rounded-full text-xs font-black shadow-sm transition-all cursor-pointer active:scale-95"
-            >
-              <svg className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin text-[#0b5cff]' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-              </svg>
-              Sync
-            </button>
-
-            <button
-              onClick={onLogout}
-              className="hidden md:flex items-center gap-1.5 bg-white border border-rose-200 text-rose-600 hover:bg-rose-600 hover:text-white hover:border-rose-600 px-4 py-2 rounded-full text-xs font-black shadow-sm transition-all cursor-pointer active:scale-95"
-            >
-              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
-              </svg>
-              Logout
-            </button>
-          </div>
-        </div>
-
-        {/* =========================================
-            TOP EQUAL-HEIGHT BENTO ROW
-        ========================================= */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch mb-6">
-
-          {/* LEFT (8 COLS): PROFILE + STATS + LOYALTY */}
-          <div className="lg:col-span-8 relative overflow-hidden rounded-[2rem] bg-gradient-to-br from-[#0b5cff] via-blue-700 to-[#111827] p-6 md:p-7 text-white shadow-[0_20px_50px_rgba(11,92,255,0.2)] flex flex-col justify-between">
-            <div className="absolute -top-20 -right-20 w-56 h-56 bg-white/10 rounded-full blur-3xl pointer-events-none"></div>
-            <div className="absolute -bottom-20 -left-16 w-48 h-48 bg-emerald-400/15 rounded-full blur-3xl pointer-events-none"></div>
-
-            <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-5 pb-5 border-b border-white/15">
-              <div className="flex items-center gap-4">
-                <div className="w-16 h-16 rounded-2xl bg-white/15 backdrop-blur-md border border-white/30 flex items-center justify-center text-2xl font-black uppercase shadow-lg shrink-0">
-                  {user.name.charAt(0)}
-                </div>
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <h2 className="text-xl md:text-2xl font-black tracking-tight truncate">{user.name}</h2>
-                    <span className={`text-[10px] font-black px-2.5 py-0.5 rounded-full uppercase tracking-wider ${tier.badge}`}>
-                      ★ {tier.name}
-                    </span>
-                  </div>
-                  <p className="text-blue-100/80 font-semibold text-xs md:text-sm mt-1 truncate">{user.email}</p>
-                  <span className="inline-flex items-center gap-1.5 text-[10px] font-bold text-emerald-300 mt-1">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-                    Verified Zippy Customer
-                  </span>
-                </div>
-              </div>
-
-              {/* 3-Column Stats */}
-              <div className="grid grid-cols-3 gap-2.5 md:min-w-[300px]">
-                <div className="bg-white/10 backdrop-blur-md border border-white/15 rounded-2xl p-3 text-center">
-                  <p className="text-[10px] font-bold text-blue-100/80 uppercase tracking-wider">Orders</p>
-                  <p className="text-lg md:text-xl font-black text-white mt-0.5">{myOrders.length}</p>
-                </div>
-                <div className="bg-white/10 backdrop-blur-md border border-white/15 rounded-2xl p-3 text-center">
-                  <p className="text-[10px] font-bold text-blue-100/80 uppercase tracking-wider">Spent</p>
-                  <p className="text-lg md:text-xl font-black text-white mt-0.5">₹{totalSpent.toFixed(0)}</p>
-                </div>
-                <div className="bg-emerald-400/15 backdrop-blur-md border border-emerald-300/25 rounded-2xl p-3 text-center">
-                  <p className="text-[10px] font-bold text-emerald-200 uppercase tracking-wider">Saved</p>
-                  <p className="text-lg md:text-xl font-black text-emerald-300 mt-0.5">₹{totalSaved}</p>
-                </div>
-              </div>
-            </div>
-
-            {/* Loyalty Progress Bar */}
-            <div className="relative z-10 mt-5 bg-black/20 rounded-xl p-3.5 border border-white/10">
-              <div className="flex justify-between items-center text-xs font-bold mb-2">
-                <span className="text-blue-100">
-                  {tier.next ? `Shop ₹${tier.next.toFixed(0)} more to unlock next tier` : '🎉 Maximum VIP Tier Unlocked!'}
-                </span>
-                <span className="text-white font-black">{Math.round(tier.progress)}%</span>
-              </div>
-              <div className="w-full bg-white/15 rounded-full h-2 overflow-hidden">
-                <div
-                  className="h-full bg-gradient-to-r from-emerald-300 to-amber-300 rounded-full transition-all duration-700"
-                  style={{ width: `${tier.progress}%` }}
-                ></div>
-              </div>
-            </div>
-          </div>
-
-          {/* RIGHT (4 COLS): 2x2 QUICK ACTION TILES (MATCHES HEIGHT) */}
-          <div className="lg:col-span-4 grid grid-cols-2 gap-3.5">
-            <button
-              onClick={() => setView('home')}
-              className="bg-white rounded-[1.5rem] border border-gray-200/80 p-4 flex flex-col justify-between text-left shadow-sm hover:border-[#0b5cff] hover:shadow-md transition-all cursor-pointer group active:scale-[0.98]"
-            >
-              <div className="w-10 h-10 rounded-xl bg-blue-50 text-[#0b5cff] flex items-center justify-center mb-3 group-hover:scale-105 transition-transform">
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.2" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
-                </svg>
-              </div>
-              <div>
-                <p className="text-sm font-black text-gray-900">Order Again</p>
-                <p className="text-[11px] font-bold text-gray-400 mt-0.5">12-min store</p>
-              </div>
-            </button>
-
-            <button
-              onClick={() => onOpenAddressModal?.()}
-              className="bg-white rounded-[1.5rem] border border-gray-200/80 p-4 flex flex-col justify-between text-left shadow-sm hover:border-[#0b5cff] hover:shadow-md transition-all cursor-pointer group active:scale-[0.98]"
-            >
-              <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center mb-3 group-hover:scale-105 transition-transform">
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
-                </svg>
-              </div>
-              <div className="min-w-0 w-full">
-                <p className="text-sm font-black text-gray-900">Addresses</p>
-                <p className="text-[11px] font-bold text-gray-400 mt-0.5 truncate">
-                  {selectedAddress
-                    ? `${selectedAddress.label || 'Home'} · ${selectedAddress.area}`
-                    : 'Add delivery address'}
-                </p>
-              </div>
-            </button>
-
-            <button
-              onClick={() => setShowReferModal(true)}
-              className="bg-white rounded-[1.5rem] border border-gray-200/80 p-4 flex flex-col justify-between text-left shadow-sm hover:border-[#0b5cff] hover:shadow-md transition-all cursor-pointer group active:scale-[0.98]"
-            >
-              <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center mb-3 group-hover:scale-105 transition-transform">
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.2" d="M12 8v13m0-13V6a2 2 0 112 2h-2zm0 0V5.5A2.5 2.5 0 109.5 8H12zm-7 4h14M5 12a2 2 0 110-4h14a2 2 0 110 4M5 12v7a2 2 0 002 2h10a2 2 0 002-2v-7" />
-                </svg>
-              </div>
-              <div>
-                <p className="text-sm font-black text-gray-900">Refer & Earn</p>
-                <p className="text-[11px] font-bold text-gray-400 mt-0.5">Get ₹50 off</p>
-              </div>
-            </button>
-
-            <button
-              onClick={() => { setHelpOrderId(null); setShowHelpModal(true); }}
-              className="bg-white rounded-[1.5rem] border border-gray-200/80 p-4 flex flex-col justify-between text-left shadow-sm hover:border-[#0b5cff] hover:shadow-md transition-all cursor-pointer group active:scale-[0.98]"
-            >
-              <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center mb-3 group-hover:scale-105 transition-transform">
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.2" d="M18.364 5.636l-3.536 3.536m0 5.656l3.536 3.536M9.172 9.172L5.636 5.636m3.536 9.192l-3.536 3.536M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                </svg>
-              </div>
-              <div>
-                <p className="text-sm font-black text-gray-900">24/7 Support</p>
-                <p className="text-[11px] font-bold text-gray-400 mt-0.5">Zippy Care</p>
-              </div>
-            </button>
-          </div>
-        </div>
-
-        {/* =========================================
-            SAVED DELIVERY ADDRESSES SECTION
-        ========================================= */}
-        <div className="bg-white rounded-[1.75rem] border border-gray-200/80 shadow-sm overflow-hidden mb-6">
-          <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between gap-3">
-            <div>
-              <h3 className="text-base md:text-lg font-black text-gray-900 leading-tight">
-                Saved Addresses ({savedAddresses.length})
-              </h3>
-              <p className="text-xs font-semibold text-gray-400 mt-0.5">
-                Selected address is used automatically during checkout
+              <h1 className="text-2xl font-black text-slate-900 tracking-tight leading-none">
+                My Account
+              </h1>
+              <p className="text-xs font-semibold text-slate-500 mt-1">
+                Manage your profile, saved addresses & live orders
               </p>
             </div>
-
-            <button
-              type="button"
-              onClick={() => onOpenAddressModal?.()}
-              className="px-4 py-2 rounded-full bg-[#0b5cff] hover:bg-blue-700 text-white text-xs font-black shadow-sm cursor-pointer transition shrink-0"
-            >
-              + Add New
-            </button>
           </div>
 
-          <div className="p-4 bg-[#fafafc]">
-            {savedAddresses.length === 0 ? (
-              <div className="text-center py-7 bg-white rounded-2xl border border-dashed border-gray-200 px-4">
-                <p className="text-sm font-black text-gray-800">No saved addresses yet</p>
-                <p className="text-xs font-semibold text-gray-400 mt-1">
-                  Save your Home or Work address once for faster 10-minute checkout.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => onOpenAddressModal?.()}
-                  className="mt-3.5 px-4 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 text-[#0b5cff] text-xs font-black cursor-pointer transition"
-                >
-                  Add Delivery Address
-                </button>
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
-                {savedAddresses.map((addr) => {
-                  const addrId = getAddrId(addr);
-                  const isDefault = getAddrId(selectedAddress) === addrId;
-
-                  return (
-                    <div
-                      key={addrId}
-                      onClick={() => onSelectAddress?.(addr)}
-                      className={`bg-white rounded-2xl p-4 border transition cursor-pointer flex flex-col justify-between ${
-                        isDefault
-                          ? 'border-[#0b5cff] ring-2 ring-[#0b5cff]/12'
-                          : 'border-gray-200/80 hover:border-gray-300'
-                      }`}
-                    >
-                      <div>
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span
-                              className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-md ${
-                                isDefault
-                                  ? 'bg-[#0b5cff] text-white'
-                                  : 'bg-gray-100 text-gray-700'
-                              }`}
-                            >
-                              {addr.label || 'Home'}
-                            </span>
-                            <span className="text-sm font-black text-gray-900">
-                              {addr.fullName}
-                            </span>
-                          </div>
-
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onDeleteAddress?.(addrId);
-                            }}
-                            className="text-[11px] font-black text-rose-500 hover:text-rose-700 px-1.5 py-0.5 cursor-pointer shrink-0"
-                          >
-                            Delete
-                          </button>
-                        </div>
-
-                        <p className="text-xs font-semibold text-gray-600 mt-2 leading-relaxed">
-                          {addr.houseNo}, {addr.area}
-                          {addr.landmark ? `, Near ${addr.landmark}` : ''}, {addr.city} -{' '}
-                          <span className="font-black text-gray-900">{addr.pincode}</span>
-                        </p>
-                      </div>
-
-                      <div className="mt-3 pt-2.5 border-t border-gray-100 flex items-center justify-between text-[11px]">
-                        <span className="font-bold text-gray-700">+91 {addr.phone}</span>
-                        {isDefault ? (
-                          <span className="font-black text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
-                            ✓ Default
-                          </span>
-                        ) : (
-                          <span className="font-black text-[#0b5cff]">Use for orders</span>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
+          <button
+            type="button"
+            onClick={() => setShowSettingsModal(true)}
+            className="px-4 py-2.5 rounded-full bg-white border border-slate-200/80 hover:border-blue-200 hover:text-[#0b5cff] shadow-xs text-xs font-extrabold text-slate-700 flex items-center gap-2 transition cursor-pointer"
+          >
+            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.1}>
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"
+              />
+              <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+            </svg>
+            Settings
+          </button>
         </div>
 
-        {/* =========================================
-            FULL-WIDTH ORDERS TOOLBAR
-        ========================================= */}
-        <div className="bg-white rounded-[1.5rem] border border-gray-200/80 p-4 shadow-sm mb-5 flex flex-col md:flex-row md:items-center justify-between gap-3.5">
-          <div className="flex items-center gap-2.5">
-            <h3 className="font-black text-lg md:text-xl text-gray-900 tracking-tight">My Orders</h3>
-            {activeOrdersCount > 0 && (
-              <span className="bg-blue-100 text-[#0b5cff] text-[10px] font-black px-2.5 py-0.5 rounded-full uppercase">
-                {activeOrdersCount} Live
-              </span>
-            )}
-          </div>
+        {/* RESPONSIVE 12-COLUMN GRID (1-Col Mobile, 2-Col Laptop) */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-start">
+          {/* LEFT COLUMN (5 COLS ON LAPTOP) */}
+          <div className="lg:col-span-5 space-y-4">
+            {/* 1. PROFILE CARD */}
+            <div className="bg-white/90 backdrop-blur-md rounded-[1.75rem] border border-slate-200/75 shadow-[0_10px_30px_rgba(15,23,42,0.04)] p-4 sm:p-5">
+              <div className="flex items-center gap-3.5">
+                <div className="relative shrink-0">
+                  <div className="w-16 h-16 rounded-full bg-gradient-to-br from-[#0b5cff] via-blue-600 to-indigo-600 text-white flex items-center justify-center text-2xl font-black uppercase shadow-[0_10px_24px_rgba(11,92,255,0.28)]">
+                    {user.name?.charAt(0) || 'Z'}
+                  </div>
+                  <span className="absolute bottom-0.5 right-0.5 w-4 h-4 rounded-full bg-emerald-500 border-2 border-white" />
+                </div>
 
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 flex-1 md:justify-end">
-            {myOrders.length > 0 && (
-              <div className="relative flex-1 max-w-md">
-                <svg className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                </svg>
-                <input
-                  type="text"
-                  value={orderSearch}
-                  onChange={(e) => setOrderSearch(e.target.value)}
-                  placeholder="Search item or order ID..."
-                  className="w-full bg-[#f6f7fb] border border-gray-200 rounded-full pl-9 pr-4 py-2 text-xs font-bold text-gray-800 placeholder-gray-400 focus:outline-none focus:bg-white focus:border-[#0b5cff] focus:ring-2 focus:ring-blue-100 transition-all"
-                />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5">
+                    <h2 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight truncate">
+                      {user.name}
+                    </h2>
+                    <span
+                   className="inline-flex items-center justify-center shrink-0 text-[#0b5cff]"
+                   title="Verified Zippy Account"
+                 >
+                   <svg className="w-5 h-5" viewBox="0 0 24 24" fill="currentColor" aria-label="Verified Zippy Account">
+                     <path
+                       fillRule="evenodd"
+                       clipRule="evenodd"
+                       d="M8.603 3.799A4.49 4.49 0 0112 2.25c1.357 0 2.573.6 3.397 1.549a4.49 4.49 0 013.498 1.307 4.491 4.491 0 011.307 3.497A4.49 4.49 0 0121.75 12a4.49 4.49 0 01-1.549 3.397 4.491 4.491 0 01-1.307 3.497 4.491 4.491 0 01-3.497 1.307A4.49 4.49 0 0112 21.75a4.49 4.49 0 01-3.397-1.549 4.49 4.49 0 01-3.498-1.306 4.491 4.491 0 01-1.307-3.498A4.49 4.49 0 012.25 12c0-1.357.6-2.573 1.549-3.397a4.49 4.49 0 011.307-3.497 4.49 4.49 0 013.497-1.307zm7.007 6.387a.75.75 0 10-1.22-.872l-3.236 4.53L9.53 12.22a.75.75 0 00-1.06 1.06l2.25 2.25a.75.75 0 001.14-.094l3.75-5.25z"
+                     />
+                   </svg>
+                 </span>
+                  </div>
+                  <p className="text-xs font-semibold text-slate-500 truncate mt-0.5">
+                    {user.email || 'View & manage your account'}
+                  </p>
+                  <div className="flex items-center gap-3 mt-2 text-[11px] font-bold text-slate-600">
+                    <span>{myOrders.length} Orders</span>
+                    <span className="w-1 h-1 rounded-full bg-slate-300" />
+                    <span className="text-emerald-600">₹{totalSaved} Saved</span>
+                  </div>
+                </div>
               </div>
-            )}
+            </div>
 
-            <div className="flex bg-gray-100 p-1 rounded-full self-start sm:self-auto">
+            {/* 2. COMBINED WALLET & ZIPPY PLUS GRADIENT CARD */}
+            <div className="relative overflow-hidden rounded-[1.75rem] bg-gradient-to-r from-[#0b5cff] via-[#2563eb] to-[#4f46e5] p-4 sm:p-5 text-white shadow-[0_16px_36px_rgba(11,92,255,0.26)]">
+              <div className="absolute -right-10 -top-10 w-36 h-36 bg-white/12 rounded-full blur-2xl pointer-events-none" />
+              <div className="absolute -left-10 -bottom-10 w-32 h-32 bg-cyan-300/15 rounded-full blur-2xl pointer-events-none" />
+
+              <div className="relative z-10 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-11 h-11 rounded-2xl bg-white/18 backdrop-blur-md border border-white/25 flex items-center justify-center shrink-0">
+                    <svg className="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
+                    </svg>
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-semibold text-blue-100 leading-none">Wallet Balance</p>
+                    <p className="text-xl font-black tracking-tight mt-1 tabular-nums">₹{walletBalance}</p>
+                  </div>
+                </div>
+
+                <div className="w-px h-10 bg-white/20 shrink-0" />
+
+                <div className="flex items-center gap-2.5 shrink-0">
+                  <div className="text-left">
+                    <div className="flex items-center gap-1">
+                      <svg
+                     className="w-4 h-4 text-amber-300 shrink-0 drop-shadow-[0_1px_2px_rgba(0,0,0,0.2)]"
+                     viewBox="0 0 24 24"
+                     fill="currentColor"
+                   >
+                     <path d="M3.5 18.5a1 1 0 001 1h15a1 1 0 001-1v-1.25H3.5v1.25zM2.6 8.2a1 1 0 011.58-.34l3.57 3.05 3.43-5.2a1 1 0 011.64 0l3.43 5.2 3.57-3.05a1 1 0 011.63.93l-1.35 7.21H3.9L2.55 8.79a1 1 0 01.05-.59z" />
+                   </svg>
+                      <span className="text-xs font-extrabold tracking-tight">Zippy Plus</span>
+                    </div>
+                    <p className="text-[10px] font-medium text-blue-100/90 mt-0.5">Free delivery & perks</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowPlusModal(true)}
+                    className="px-3.5 py-2 rounded-full bg-white text-[#0b5cff] hover:bg-blue-50 active:scale-95 text-[11px] font-extrabold shadow-sm transition cursor-pointer"
+                  >
+                    Upgrade
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* 3. QUICK ACTIONS STRIP */}
+            <div className="bg-white rounded-[1.5rem] border border-slate-200/75 shadow-[0_8px_24px_rgba(15,23,42,0.04)] p-2.5 grid grid-cols-4 divide-x divide-slate-100">
               {[
-                { key: 'ALL', label: `All (${myOrders.length})` },
-                { key: 'ACTIVE', label: `Active (${activeOrdersCount})` },
-                { key: 'DELIVERED', label: 'Delivered' },
-              ].map(tab => (
+                {
+                  label: 'My Orders',
+                  action: () => {
+                    setShowAllOrders(true);
+                    document.getElementById('zippy-orders-section')?.scrollIntoView({ behavior: 'smooth' });
+                  },
+                  icon: (
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+                  ),
+                },
+                {
+                  label: 'Wishlist',
+                  action: () => setView('home'),
+                  icon: (
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
+                  ),
+                },
+                {
+                  label: 'Addresses',
+                  action: () => onOpenAddressModal?.(),
+                  icon: (
+                    <>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                    </>
+                  ),
+                },
+                {
+               label: 'Support',
+               action: () => setShowHelpModal(true),
+               icon: (
+                 <>
+                   <path strokeLinecap="round" strokeLinejoin="round" d="M4.75 11V10a7.25 7.25 0 0114.5 0v1" />
+                   <rect x="3" y="11" width="3.5" height="5.5" rx="1.75" />
+                   <rect x="17.5" y="11" width="3.5" height="5.5" rx="1.75" />
+                   <path strokeLinecap="round" strokeLinejoin="round" d="M19.25 16.5c0 2.1-1.6 3.5-4.25 3.5h-1" />
+                   <rect x="10.5" y="18.75" width="3.5" height="2.5" rx="1.25" />
+                 </>
+               ),
+             },
+              ].map((item) => (
                 <button
-                  key={tab.key}
-                  onClick={() => setFilterTab(tab.key)}
-                  className={`px-3.5 py-1.5 rounded-full text-[11px] font-black transition-all cursor-pointer ${
-                    filterTab === tab.key
-                      ? 'bg-[#0b5cff] text-white shadow-sm'
-                      : 'text-gray-500 hover:text-gray-900'
-                  }`}
+                  key={item.label}
+                  type="button"
+                  onClick={item.action}
+                  className="flex flex-col items-center justify-center py-1.5 px-1 gap-1.5 group cursor-pointer active:scale-95 transition"
                 >
-                  {tab.label}
+                  <span className="w-10 h-10 rounded-2xl bg-[#eef4ff] text-[#0b5cff] group-hover:bg-[#0b5cff] group-hover:text-white flex items-center justify-center transition-colors">
+                    <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.1}>
+                      {item.icon}
+                    </svg>
+                  </span>
+                  <span className="text-[11px] font-bold text-slate-700 leading-none">{item.label}</span>
                 </button>
               ))}
             </div>
-          </div>
-        </div>
 
-        {/* =========================================
-            BALANCED 2-COLUMN ORDERS GRID
-        ========================================= */}
-        {paginatedOrders.length === 0 ? (
-          <div className="bg-white rounded-[2rem] border border-gray-100 shadow-sm p-12 text-center flex flex-col items-center mb-8">
-            <div className="w-16 h-16 bg-blue-50 rounded-2xl flex items-center justify-center text-3xl mb-4">
-              {myOrders.length === 0 ? '🍿' : '🔍'}
-            </div>
-            <h4 className="font-black text-lg text-gray-900">
-              {myOrders.length === 0 ? 'No orders placed yet' : 'No matching orders'}
-            </h4>
-            <p className="text-gray-400 font-semibold text-xs md:text-sm mt-1 max-w-xs">
-              {myOrders.length === 0
-                ? 'Time to grab some snacks and get them delivered in minutes!'
-                : 'Try switching the filter tab or clearing your search.'}
-            </p>
-            {myOrders.length === 0 && (
-              <button
-                onClick={() => setView('home')}
-                className="mt-5 bg-[#0b5cff] text-white text-xs font-black px-6 py-3 rounded-xl hover:bg-blue-700 transition-colors cursor-pointer shadow-md"
-              >
-                Start Shopping →
-              </button>
-            )}
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 mb-6">
-            {paginatedOrders.map(o => {
-              const progress = getProgress(o.status);
-              const isDelivered = o.status === 'DELIVERED';
-              const shortId = o._id ? o._id.substring(o._id.length - 6).toUpperCase() : '---';
-              const itemCount = o.items ? o.items.length : 0;
-              const addr = o.deliveryAddress;
-              const hasAddr = Boolean(addr && (addr.houseNo || addr.area || addr.city));
+            {/* 4. SAVED ADDRESSES (INLINE EXPAND ON MANAGE ALL) */}
+            <div className="bg-white rounded-[1.75rem] border border-slate-200/75 shadow-[0_8px_24px_rgba(15,23,42,0.04)] p-4 sm:p-5 space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <span className="w-7 h-7 rounded-xl bg-[#eef4ff] text-[#0b5cff] flex items-center justify-center">
+                    <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.3}>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                    </svg>
+                  </span>
+                  <h2 className="text-[15px] font-extrabold text-slate-900">
+                    Saved Addresses {savedAddresses.length > 0 && `(${savedAddresses.length})`}
+                  </h2>
+                </div>
 
-              return (
-                <div
-                  key={o._id}
-                  className="bg-white rounded-[1.5rem] border border-gray-200/70 shadow-[0_6px_24px_rgba(0,0,0,0.04)] overflow-hidden hover:shadow-[0_10px_30px_rgba(11,92,255,0.08)] transition-all duration-300 flex flex-col justify-between h-full"
-                >
-                  <div>
-                    {/* Order Card Header */}
-                    <div className="p-4 md:p-5 pb-3.5 flex flex-wrap justify-between items-center gap-2 border-b border-gray-100">
-                      <div>
-                        <button
-                          onClick={() => handleCopyOrderId(o._id)}
-                          className="inline-flex items-center gap-1.5 text-[11px] font-black text-gray-400 hover:text-[#0b5cff] uppercase tracking-wider transition-colors cursor-pointer"
-                        >
-                          Order #{shortId}
-                          <span className="text-[10px] bg-gray-100 text-gray-600 px-1.5 py-0.5 rounded font-bold">
-                            {copiedId === o._id ? '✓ Copied' : 'Copy'}
-                          </span>
-                        </button>
-                        <h4 className="font-black text-xl text-gray-900 mt-0.5">
-                          ₹{Number(o.totalAmount).toFixed(0)}
-                        </h4>
-                      </div>
+                {savedAddresses.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllAddresses((prev) => !prev)}
+                    className="text-xs font-bold text-[#0b5cff] hover:text-blue-700 flex items-center gap-1 cursor-pointer"
+                  >
+                    {showAllAddresses ? 'Show Less' : 'Manage All'}
+                    <svg
+                      className={`w-3.5 h-3.5 transition-transform ${showAllAddresses ? 'rotate-90' : ''}`}
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                      strokeWidth={2.5}
+                    >
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+                    </svg>
+                  </button>
+                )}
+              </div>
 
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          onClick={() => setReceiptOrder(o)}
-                          className="text-[11px] font-black text-gray-600 bg-gray-100 hover:bg-gray-200 px-2.5 py-1.5 rounded-full transition-colors cursor-pointer"
-                        >
-                          🧾 Receipt
-                        </button>
-                        <button
-                          onClick={() => { setHelpOrderId(shortId); setShowHelpModal(true); }}
-                          className="text-[11px] font-black text-gray-600 bg-gray-100 hover:bg-gray-200 px-2.5 py-1.5 rounded-full transition-colors cursor-pointer"
-                        >
-                          Help
-                        </button>
-                        <span
-                          className={`inline-flex items-center gap-1.5 text-[10px] font-black px-3 py-1.5 rounded-full uppercase tracking-wider ${
-                            isDelivered
-                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/70'
-                              : 'bg-blue-50 text-[#0b5cff] border border-blue-200/70'
-                          }`}
-                        >
-                          <span className={`w-1.5 h-1.5 rounded-full ${isDelivered ? 'bg-emerald-500' : 'bg-[#0b5cff] animate-pulse'}`}></span>
-                          {o.status}
-                        </span>
-                      </div>
-                    </div>
+              {savedAddresses.length === 0 ? (
+                <div className="rounded-2xl bg-[#f8faff] border border-dashed border-slate-200 p-4 text-center">
+                  <p className="text-xs font-bold text-slate-600">No default delivery address saved yet</p>
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {(showAllAddresses ? savedAddresses : [defaultAddress].filter(Boolean)).map((addr) => {
+                    const addrId = addr._id || addr.id;
+                    const isDefault = (defaultAddress?._id || defaultAddress?.id) === addrId;
+                    return (
+                      <div
+                        key={addrId}
+                        onClick={() => onSelectAddress?.(addr)}
+                        className={`rounded-2xl p-3 border transition cursor-pointer ${
+                          isDefault
+                            ? 'bg-[#f8faff] border-[#0b5cff]/40 ring-1 ring-[#0b5cff]/10'
+                            : 'bg-white border-slate-200/75 hover:border-blue-200'
+                        }`}
+                      >
+                        <div className="flex items-start gap-3">
+                          <div className="w-10 h-10 rounded-xl bg-[#eef4ff] text-[#0b5cff] flex items-center justify-center shrink-0 mt-0.5">
+                            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.1}>
+                              <path strokeLinecap="round" strokeLinejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
+                            </svg>
+                          </div>
 
-                    {/* Delivery Address Strip */}
-                    {hasAddr && (
-                      <div className="px-4 md:px-5 py-2.5 bg-blue-50/40 border-b border-gray-100 flex items-start gap-2 text-[11px]">
-                        <span className="font-black uppercase text-[9.5px] px-1.5 py-0.5 rounded bg-blue-100 text-[#0b5cff] shrink-0 mt-0.5">
-                          {addr.label || 'Home'}
-                        </span>
-                        <p className="font-semibold text-gray-600 leading-snug">
-                          <span className="font-black text-gray-800">{addr.fullName}</span>
-                          {addr.phone ? ` (+91 ${addr.phone})` : ''} · {addr.houseNo}, {addr.area}, {addr.city} - {addr.pincode}
-                        </p>
-                      </div>
-                    )}
-
-                    {/* Items List */}
-                    {itemCount > 0 && (
-                      <div className="px-4 md:px-5 py-3.5 bg-[#fafafc]">
-                        <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2.5">
-                          Items in this packet ({itemCount})
-                        </p>
-                        <div className="space-y-2 max-h-44 overflow-y-auto pr-1">
-                          {o.items.map((item, idx) => (
-                            <div
-                              key={idx}
-                              className="flex items-center gap-3 bg-white p-2.5 rounded-xl border border-gray-100 shadow-[0_2px_8px_rgba(0,0,0,0.02)]"
-                            >
-                              <div className="w-10 h-10 bg-gray-50 rounded-lg flex items-center justify-center p-1 border border-gray-100 shrink-0">
-                                <img
-                                  src={getImgSrc(item.imagePath)}
-                                  alt={item.title}
-                                  className="w-full h-full object-contain mix-blend-multiply"
-                                  onError={(e) => (e.target.src = 'https://via.placeholder.com/50')}
-                                />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="text-xs font-extrabold text-slate-900">
+                                  {addr.label || 'Home'}
+                                </span>
+                                {isDefault ? (
+                                  <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-2 py-0.5 rounded-full">
+                                    ✓ Default
+                                  </span>
+                                ) : (
+                                  <span className="text-[10px] font-bold text-[#0b5cff]">
+                                    Tap to set default
+                                  </span>
+                                )}
                               </div>
-                              <div className="flex-1 min-w-0">
-                                <h6 className="text-xs font-black text-gray-800 truncate">{item.title}</h6>
-                                <p className="text-[11px] font-bold text-gray-400 mt-0.5">
-                                  Qty: <span className="text-gray-700">{item.quantity}</span>
-                                </p>
-                              </div>
-                              <span className="text-sm font-black text-gray-900 pr-1">
-                                ₹{item.price * item.quantity}
-                              </span>
+
+                              {showAllAddresses && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onDeleteAddress?.(addrId);
+                                  }}
+                                  className="text-[11px] font-bold text-rose-500 hover:text-rose-700 px-1.5 py-0.5 cursor-pointer shrink-0"
+                                >
+                                  Delete
+                                </button>
+                              )}
                             </div>
-                          ))}
+
+                            <p className="text-[11.5px] font-medium text-slate-600 mt-0.5 leading-snug">
+                              {addr.houseNo}, {addr.area}, {addr.city} - {addr.pincode}
+                            </p>
+                            {showAllAddresses && addr.phone && (
+                              <p className="text-[11px] font-bold text-slate-500 mt-1">
+                                {addr.fullName} · +91 {addr.phone}
+                              </p>
+                            )}
+                          </div>
                         </div>
                       </div>
-                    )}
-                  </div>
-
-                  {/* 4-Step Visual Progress Stepper */}
-                  <div className="px-4 md:px-5 py-3.5 bg-white border-t border-gray-100">
-                    <div className="relative flex justify-between items-center">
-                      <div className="absolute left-0 right-0 top-3 h-1 bg-gray-100 rounded-full z-0"></div>
-                      <div
-                        className={`absolute left-0 top-3 h-1 rounded-full z-0 transition-all duration-1000 ease-out ${
-                          isDelivered ? 'bg-emerald-500' : 'bg-[#0b5cff]'
-                        }`}
-                        style={{ width: `${Math.max(0, ((progress - 25) / 75) * 100)}%` }}
-                      ></div>
-
-                      {steps.map((step, i) => {
-                        const completed = progress >= step.min;
-                        return (
-                          <div key={i} className="relative z-10 flex flex-col items-center">
-                            <div
-                              className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-black border-2 transition-all duration-500 ${
-                                completed
-                                  ? isDelivered
-                                    ? 'bg-emerald-500 border-emerald-500 text-white'
-                                    : 'bg-[#0b5cff] border-[#0b5cff] text-white shadow-[0_0_10px_rgba(11,92,255,0.4)]'
-                                  : 'bg-white border-gray-200 text-gray-300'
-                              }`}
-                            >
-                              {completed ? '✓' : i + 1}
-                            </div>
-                            <span
-                              className={`text-[10px] font-black mt-1 ${
-                                completed ? (isDelivered ? 'text-emerald-600' : 'text-gray-900') : 'text-gray-300'
-                              }`}
-                            >
-                              {step.label}
-                            </span>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
+                    );
+                  })}
                 </div>
-              );
-            })}
+              )}
+
+              <button
+                type="button"
+                onClick={() => onOpenAddressModal?.('add')}
+                className="w-full py-2.5 rounded-xl bg-[#eef4ff] hover:bg-blue-100/80 text-[#0b5cff] text-xs font-extrabold flex items-center justify-center gap-1.5 transition cursor-pointer"
+              >
+                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.6}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
+                </svg>
+                Add New Address
+              </button>
+            </div>
           </div>
-        )}
 
-        {/* PAGINATION CONTROLS */}
-        {filteredOrders.length > ORDERS_PER_PAGE && (
-          <div className="bg-white rounded-2xl border border-gray-200/80 p-3.5 shadow-sm flex items-center justify-between mb-6">
-            <button
-              onClick={() => { setCurrentPage(p => Math.max(1, p - 1)); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
-              disabled={safePage === 1}
-              className={`px-4 py-2 rounded-xl text-xs font-black transition-all ${
-                safePage === 1
-                  ? 'bg-gray-100 text-gray-300 cursor-not-allowed'
-                  : 'bg-gray-100 text-gray-800 hover:bg-[#0b5cff] hover:text-white cursor-pointer'
-              }`}
+          {/* RIGHT COLUMN (7 COLS ON LAPTOP) */}
+          <div className="lg:col-span-7 space-y-4">
+            {/* 5. MY ORDERS (COMPACT LATEST 2 + VIEW ALL) */}
+            <div
+              id="zippy-orders-section"
+              className="bg-white rounded-[1.75rem] border border-slate-200/75 shadow-[0_8px_24px_rgba(15,23,42,0.04)] p-4 sm:p-5 space-y-4"
             >
-              ← Prev
-            </button>
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <span className="w-8 h-8 rounded-xl bg-[#eef4ff] text-[#0b5cff] flex items-center justify-center">
+                    <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
+                    </svg>
+                  </span>
+                  <h2 className="text-base font-extrabold text-slate-900">My Orders</h2>
+                </div>
 
-            <span className="text-xs font-black text-gray-600">
-              Page <span className="text-[#0b5cff]">{safePage}</span> of {totalPages}
-            </span>
-
-            <button
-              onClick={() => { setCurrentPage(p => Math.min(totalPages, p + 1)); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
-              disabled={safePage === totalPages}
-              className={`px-4 py-2 rounded-xl text-xs font-black transition-all ${
-                safePage === totalPages
-                  ? 'bg-gray-100 text-gray-300 cursor-not-allowed'
-                  : 'bg-gray-100 text-gray-800 hover:bg-[#0b5cff] hover:text-white cursor-pointer'
-              }`}
-            >
-              Next →
-            </button>
-          </div>
-        )}
-
-        {/* MOBILE LOGOUT BUTTON */}
-        <button
-          onClick={onLogout}
-          className="flex md:hidden w-full bg-white text-rose-600 border border-rose-200 hover:bg-rose-600 hover:text-white hover:border-rose-600 transition-all duration-200 font-black py-4 rounded-2xl text-sm shadow-sm cursor-pointer items-center justify-center gap-2 active:scale-[0.99]"
-        >
-          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
-          </svg>
-          Logout from Zippy
-        </button>
-      </div>
-
-      {/* MODAL 1: DIGITAL RECEIPT */}
-      {receiptOrder && (
-        <div className="fixed inset-0 z-[120] flex items-center justify-center bg-gray-900/50 backdrop-blur-sm px-4">
-          <div className="bg-white rounded-[2rem] max-w-sm w-full p-6 shadow-2xl animate-fade-in-up border border-gray-100">
-            <div className="flex justify-between items-center pb-4 border-b border-dashed border-gray-200">
-              <div>
-                <h3 className="text-lg font-black text-gray-900">Zippy Receipt</h3>
-                <p className="text-[11px] font-bold text-gray-400">
-                  Order #{receiptOrder._id ? receiptOrder._id.substring(receiptOrder._id.length - 6).toUpperCase() : '---'}
-                </p>
+                {filteredOrders.length > 2 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllOrders((prev) => !prev)}
+                    className="text-xs font-bold text-[#0b5cff] hover:text-blue-700 flex items-center gap-1 cursor-pointer"
+                  >
+                    {showAllOrders ? 'Show Less' : `View All (${filteredOrders.length})`}
+                    <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+                    </svg>
+                  </button>
+                )}
               </div>
-              <button onClick={() => setReceiptOrder(null)} className="w-8 h-8 rounded-full bg-gray-100 text-gray-500 hover:bg-gray-200 font-bold flex items-center justify-center cursor-pointer">×</button>
+
+              {/* Status Filter Pills */}
+              <div className="flex items-center gap-2 overflow-x-auto hide-scroll pb-0.5">
+                {[
+                  { id: 'ALL', label: `All (${myOrders.length})` },
+                  { id: 'PROCESSING', label: 'Processing' },
+                  { id: 'SHIPPED', label: 'Shipped' },
+                  { id: 'DELIVERED', label: 'Delivered' },
+                  { id: 'CANCELLED', label: 'Cancelled' },
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setFilterTab(tab.id)}
+                    className={`px-3.5 py-1.5 rounded-full text-[11px] font-extrabold whitespace-nowrap transition cursor-pointer ${
+                      filterTab === tab.id
+                        ? 'bg-[#0b5cff] text-white shadow-sm shadow-blue-500/25'
+                        : 'bg-[#f4f7ff] text-slate-600 hover:bg-blue-50'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+
+              {/* Compact Order Cards */}
+              {visibleOrders.length === 0 ? (
+                <div className="rounded-2xl bg-[#f8faff] border border-dashed border-slate-200 py-10 px-4 text-center">
+                  <p className="text-sm font-extrabold text-slate-800">No orders found</p>
+                  <p className="text-xs font-medium text-slate-500 mt-1">
+                    {myOrders.length === 0
+                      ? 'Place your first order to track it live here.'
+                      : 'Try switching to another status filter.'}
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {visibleOrders.map((o) => {
+                    const shortId = o._id ? o._id.substring(o._id.length - 6).toUpperCase() : '---';
+                    const firstItem = o.items?.[0];
+                    const itemCount = o.items?.length || 0;
+                    const meta = getStatusMeta(o.status);
+
+                    return (
+                      <div
+                        key={o._id}
+                        className="rounded-2xl bg-[#fafcff] border border-slate-200/75 p-3.5 flex items-center gap-3.5 hover:border-blue-200 hover:shadow-xs transition"
+                      >
+                        <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl bg-white border border-slate-100 p-1.5 flex items-center justify-center shrink-0">
+                          {firstItem?.imagePath ? (
+                            <img
+                              src={getImgSrc(firstItem.imagePath)}
+                              alt={firstItem.title || 'Order item'}
+                              className="w-full h-full object-contain mix-blend-multiply"
+                              onError={(e) => (e.target.src = 'https://via.placeholder.com/50')}
+                            />
+                          ) : (
+                            <span className="text-lg">🛍️</span>
+                          )}
+                        </div>
+
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <p className="text-xs sm:text-sm font-extrabold text-slate-900 truncate">
+                              Order #{shortId}
+                            </p>
+                            {itemCount > 1 && (
+                              <span className="text-[10px] font-bold text-slate-400">
+                                {itemCount} items
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[11px] sm:text-xs font-medium text-slate-500 mt-0.5 truncate tabular-nums">
+                            {formatOrderDate(o)} · ₹{Number(o.totalAmount || 0).toFixed(0)}
+                          </p>
+                          <span
+                            className={`inline-flex items-center mt-1.5 text-[10px] font-extrabold px-2.5 py-0.5 rounded-full border ${meta.pill}`}
+                          >
+                            {meta.label}
+                          </span>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => setActiveOrderModal(o)}
+                          className="shrink-0 px-3.5 py-2 rounded-full bg-white hover:bg-[#eef4ff] border border-blue-200 text-[#0b5cff] text-[11px] sm:text-xs font-extrabold flex items-center gap-1 transition cursor-pointer"
+                        >
+                          Track Order
+                          <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.6}>
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+                          </svg>
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
-            {receiptOrder.deliveryAddress?.area && (
-              <div className="py-3 border-b border-dashed border-gray-200 text-[11px] text-gray-600">
-                <p className="font-black text-gray-900">
-                  Delivered to {receiptOrder.deliveryAddress.fullName} ({receiptOrder.deliveryAddress.label || 'Home'})
+            {/* 6. DEDICATED CUSTOMER SUPPORT BANNER */}
+            <div className="rounded-[1.75rem] bg-gradient-to-r from-[#eef4ff] via-[#e6efff] to-[#edf2ff] border border-blue-200/70 p-4 sm:p-5 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div className="w-11 h-11 rounded-2xl bg-white text-[#0b5cff] shadow-xs flex items-center justify-center shrink-0">
+                  <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.1}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M4.75 11V10a7.25 7.25 0 0114.5 0v1" />
+                    <rect x="3" y="11" width="3.5" height="5.5" rx="1.75" />
+                    <rect x="17.5" y="11" width="3.5" height="5.5" rx="1.75" />
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M19.25 16.5c0 2.1-1.6 3.5-4.25 3.5h-1" />
+                  </svg>
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-sm sm:text-base font-extrabold text-slate-900 leading-tight">Need Help?</h3>
+                  <p className="text-[11px] sm:text-xs font-semibold text-slate-500 mt-0.5">
+                    Our team is here to help you 24/7
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setShowHelpModal(true)}
+                className="shrink-0 px-4 py-2.5 rounded-full bg-white hover:bg-[#0b5cff] text-[#0b5cff] hover:text-white border border-blue-200 text-[11px] sm:text-xs font-extrabold shadow-xs transition cursor-pointer flex items-center gap-1"
+              >
+                Contact Support
+                <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.6}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+                </svg>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* UPGRADED SETTINGS MODAL */}
+      {showSettingsModal && (
+        <div
+          onClick={() => setShowSettingsModal(false)}
+          className="fixed inset-0 z-[200] bg-slate-950/55 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full sm:max-w-md max-h-[88dvh] bg-white rounded-t-[2rem] sm:rounded-3xl shadow-2xl flex flex-col overflow-hidden"
+          >
+            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between shrink-0">
+              <div>
+                <h3 className="text-base font-black text-slate-900">Account Settings</h3>
+                <p className="text-[11px] font-medium text-slate-500">Preferences, sync & security</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowSettingsModal(false)}
+                className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold flex items-center justify-center cursor-pointer"
+              >
+                ×
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto overscroll-contain p-5 space-y-4">
+              {/* Notification Preferences */}
+              <div className="rounded-2xl bg-[#f8faff] border border-slate-200/75 p-3.5 space-y-3">
+                <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                  Preferences
                 </p>
-                <p className="font-semibold mt-0.5">
-                  {receiptOrder.deliveryAddress.houseNo}, {receiptOrder.deliveryAddress.area}, {receiptOrder.deliveryAddress.city} - {receiptOrder.deliveryAddress.pincode}
+
+                {[
+                  { key: 'orderAlerts', title: 'Live Order Alerts', sub: 'Status updates as your order moves' },
+                  { key: 'whatsappUpdates', title: 'WhatsApp Delivery Updates', sub: 'Receive rider & invoice messages' },
+                  { key: 'soundEffects', title: 'Sound Effects', sub: 'Chime on order confirmation' },
+                ].map((item) => (
+                  <div key={item.key} className="flex items-center justify-between gap-3">
+                    <div>
+                      <p className="text-xs font-extrabold text-slate-900">{item.title}</p>
+                      <p className="text-[10.5px] font-medium text-slate-500">{item.sub}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => togglePref(item.key)}
+                      className={`w-10 h-5.5 rounded-full p-0.5 transition-colors cursor-pointer shrink-0 flex items-center ${
+                        prefs[item.key] ? 'bg-[#0b5cff] justify-end' : 'bg-slate-200 justify-start'
+                      }`}
+                    >
+                      <span className="w-4.5 h-4.5 rounded-full bg-white shadow-xs block" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+
+              {/* Quick Tools */}
+              <div className="space-y-2">
+                <button
+                  type="button"
+                  onClick={handleManualRefresh}
+                  className="w-full p-3.5 rounded-2xl bg-[#f4f7ff] hover:bg-blue-50 flex items-center justify-between text-xs font-extrabold text-slate-800 cursor-pointer transition"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <svg className={`w-4 h-4 text-[#0b5cff] ${isRefreshing ? 'animate-spin' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.4}>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                    </svg>
+                    Sync Orders & Profile
+                  </span>
+                  <span className="text-[#0b5cff]">{isRefreshing ? 'Syncing...' : 'Sync Now'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowSettingsModal(false);
+                    onOpenAddressModal?.();
+                  }}
+                  className="w-full p-3.5 rounded-2xl bg-slate-50 hover:bg-slate-100 flex items-center justify-between text-xs font-extrabold text-slate-800 cursor-pointer transition"
+                >
+                  <span>Manage Saved Addresses</span>
+                  <span className="text-slate-400">{savedAddresses.length} saved ›</span>
+                </button>
+              </div>
+
+              {/* Refer & Earn */}
+              <div className="p-3.5 rounded-2xl bg-amber-50/75 border border-amber-200/70 flex items-center justify-between gap-2">
+                <div>
+                  <p className="text-xs font-extrabold text-slate-900">Refer & Earn ₹50</p>
+                  <p className="text-[11px] font-bold text-amber-700 mt-0.5">{referralCode}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(referralCode);
+                    setCopiedRefer(true);
+                    setTimeout(() => setCopiedRefer(false), 1500);
+                  }}
+                  className="px-3.5 py-1.5 rounded-full bg-white border border-amber-300 text-amber-800 text-[11px] font-extrabold cursor-pointer"
+                >
+                  {copiedRefer ? '✓ Copied' : 'Copy'}
+                </button>
+              </div>
+
+              {/* Logout */}
+              <button
+                type="button"
+                onClick={() => {
+                  setShowSettingsModal(false);
+                  onLogout();
+                }}
+                className="w-full py-3.5 rounded-2xl bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 text-xs font-black transition cursor-pointer"
+              >
+                Logout from Zippy
+              </button>
+
+              <p className="text-center text-[10px] font-semibold text-slate-400 pt-1">
+                Zippy Quick Commerce · v2.4
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ORDER TRACKING & RECEIPT MODAL */}
+      {activeOrderModal && (
+        <div
+          onClick={() => setActiveOrderModal(null)}
+          className="fixed inset-0 z-[200] bg-slate-950/55 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full sm:max-w-md max-h-[85dvh] bg-white rounded-t-[2rem] sm:rounded-3xl p-5 shadow-2xl overflow-y-auto overscroll-contain space-y-4"
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <div>
+                <h3 className="text-base font-black text-slate-900">
+                  Order #{activeOrderModal._id?.slice(-6).toUpperCase()}
+                </h3>
+                <p className="text-[11px] font-semibold text-slate-500">
+                  {formatOrderDate(activeOrderModal)} · Total ₹{Number(activeOrderModal.totalAmount || 0).toFixed(0)}
                 </p>
-                {receiptOrder.deliveryAddress.phone && (
-                  <p className="font-bold text-gray-700 mt-0.5">Phone: +91 {receiptOrder.deliveryAddress.phone}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveOrderModal(null)}
+                className="w-8 h-8 rounded-full bg-slate-100 text-slate-600 font-bold flex items-center justify-center cursor-pointer"
+              >
+                ×
+              </button>
+            </div>
+
+            {(() => {
+              const meta = getStatusMeta(activeOrderModal.status);
+              const isDelivered = activeOrderModal.status === 'DELIVERED';
+              return (
+                <div className="relative flex justify-between items-center py-2">
+                  <div className="absolute left-0 right-0 top-5 h-1 bg-slate-100 rounded-full" />
+                  <div
+                    className={`absolute left-0 top-5 h-1 rounded-full transition-all duration-500 ${
+                      isDelivered ? 'bg-emerald-500' : 'bg-[#0b5cff]'
+                    }`}
+                    style={{ width: `${Math.max(0, ((meta.progress - 25) / 75) * 100)}%` }}
+                  />
+                  {steps.map((step, i) => {
+                    const done = meta.progress >= step.min;
+                    return (
+                      <div key={step.label} className="relative z-10 flex flex-col items-center">
+                        <div
+                          className={`w-6 h-6 rounded-full text-[10px] font-black flex items-center justify-center border-2 ${
+                            done
+                              ? isDelivered
+                                ? 'bg-emerald-500 border-emerald-500 text-white'
+                                : 'bg-[#0b5cff] border-[#0b5cff] text-white'
+                              : 'bg-white border-slate-200 text-slate-300'
+                          }`}
+                        >
+                          {done ? '✓' : i + 1}
+                        </div>
+                        <span className={`text-[10px] font-bold mt-1 ${done ? 'text-slate-900' : 'text-slate-400'}`}>
+                          {step.label}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })()}
+
+            {activeOrderModal.deliveryAddress?.area && (
+              <div className="rounded-2xl bg-[#f4f7ff] border border-blue-100 p-3 text-xs">
+                <p className="font-extrabold text-slate-900">
+                  {activeOrderModal.deliveryAddress.fullName} ({activeOrderModal.deliveryAddress.label || 'Home'})
+                </p>
+                <p className="text-slate-600 font-medium mt-0.5">
+                  {activeOrderModal.deliveryAddress.houseNo}, {activeOrderModal.deliveryAddress.area},{' '}
+                  {activeOrderModal.deliveryAddress.city} - {activeOrderModal.deliveryAddress.pincode}
+                </p>
+                {activeOrderModal.deliveryAddress.phone && (
+                  <p className="text-slate-700 font-bold mt-1">+91 {activeOrderModal.deliveryAddress.phone}</p>
                 )}
               </div>
             )}
 
-            <div className="py-4 space-y-2.5 max-h-60 overflow-y-auto">
-              {(receiptOrder.items || []).map((item, i) => (
-                <div key={i} className="flex justify-between text-xs font-bold text-gray-700">
-                  <span className="truncate pr-3">{item.quantity}x {item.title}</span>
-                  <span className="text-gray-900 shrink-0">₹{item.price * item.quantity}</span>
+            <div className="space-y-2">
+              {(activeOrderModal.items || []).map((item, idx) => (
+                <div key={idx} className="flex items-center justify-between text-xs bg-slate-50 rounded-xl p-2.5">
+                  <span className="font-bold text-slate-800 truncate pr-3">
+                    {item.quantity}x {item.title}
+                  </span>
+                  <span className="font-black text-slate-900 shrink-0">₹{item.price * item.quantity}</span>
                 </div>
               ))}
             </div>
-            <div className="pt-4 border-t border-dashed border-gray-200 flex justify-between items-center font-black text-base text-gray-900 mb-5">
-              <span>Total Paid</span>
-              <span className="text-[#0b5cff]">₹{Number(receiptOrder.totalAmount).toFixed(0)}</span>
-            </div>
-            <button onClick={() => setReceiptOrder(null)} className="w-full bg-gray-900 text-white font-black text-xs py-3.5 rounded-xl hover:bg-black transition-colors cursor-pointer">
-              Done
+          </div>
+        </div>
+      )}
+
+      {/* ZIPPY PLUS MODAL */}
+      {showPlusModal && (
+        <div
+          onClick={() => setShowPlusModal(false)}
+          className="fixed inset-0 z-[200] bg-slate-950/55 backdrop-blur-sm flex items-center justify-center p-4"
+        >
+          <div onClick={(e) => e.stopPropagation()} className="w-full max-w-sm bg-white rounded-3xl p-6 text-center shadow-2xl">
+            <div className="w-12 h-12 rounded-2xl bg-amber-50 border border-amber-200/80 text-amber-500 flex items-center justify-center mx-auto mb-3">
+           <svg className="w-6 h-6" viewBox="0 0 24 24" fill="currentColor">
+             <path d="M3.5 18.5a1 1 0 001 1h15a1 1 0 001-1v-1.25H3.5v1.25zM2.6 8.2a1 1 0 011.58-.34l3.57 3.05 3.43-5.2a1 1 0 011.64 0l3.43 5.2 3.57-3.05a1 1 0 011.63.93l-1.35 7.21H3.9L2.55 8.79a1 1 0 01.05-.59z" />
+           </svg>
+         </div>
+            <h3 className="text-lg font-black text-slate-900">Zippy Plus</h3>
+            <p className="text-xs font-semibold text-slate-500 mt-1 mb-5">
+              Zero delivery fees on all orders above ₹99, priority 10-minute dispatch, and exclusive member discounts.
+            </p>
+            <button
+              type="button"
+              onClick={() => setShowPlusModal(false)}
+              className="w-full py-3 rounded-full bg-[#0b5cff] text-white text-xs font-extrabold cursor-pointer"
+            >
+              Coming Soon
             </button>
           </div>
         </div>
       )}
 
-      {/* MODAL 2: REFER & EARN */}
-      {showReferModal && (
-        <div className="fixed inset-0 z-[120] flex items-center justify-center bg-gray-900/50 backdrop-blur-sm px-4">
-          <div className="bg-white rounded-[2rem] max-w-sm w-full p-6 shadow-2xl animate-fade-in-up border border-gray-100 text-center">
-            <div className="w-14 h-14 bg-amber-50 text-amber-500 rounded-2xl flex items-center justify-center text-3xl mx-auto mb-3">🎁</div>
-            <h3 className="text-lg font-black text-gray-900">Refer & Earn ₹50</h3>
-            <p className="text-xs font-semibold text-gray-500 mt-1 mb-4">
-              Share your code with friends. They get ₹50 off their first Zippy order!
-            </p>
-            <div className="bg-[#f6f7fb] border border-dashed border-blue-300 rounded-xl py-3 px-4 font-black text-[#0b5cff] tracking-widest text-sm mb-4">
-              {referralCode}
-            </div>
-            <div className="flex gap-2">
-              <button
-                onClick={() => {
-                  navigator.clipboard?.writeText(referralCode);
-                  setCopiedRefer(true);
-                  setTimeout(() => setCopiedRefer(false), 1500);
-                }}
-                className="flex-1 bg-[#0b5cff] text-white font-black text-xs py-3.5 rounded-xl hover:bg-blue-700 transition-colors cursor-pointer"
-              >
-                {copiedRefer ? '✓ Copied!' : 'Copy Code'}
-              </button>
-              <button onClick={() => setShowReferModal(false)} className="px-4 bg-gray-100 text-gray-700 font-black text-xs py-3.5 rounded-xl hover:bg-gray-200 cursor-pointer">
-                Close
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL 3: HELP & SUPPORT */}
+      {/* SUPPORT MODAL */}
       {showHelpModal && (
-        <div className="fixed inset-0 z-[120] flex items-center justify-center bg-gray-900/50 backdrop-blur-sm px-4">
-          <div className="bg-white rounded-[2rem] max-w-sm w-full p-6 shadow-2xl animate-fade-in-up border border-gray-100">
-            <div className="flex justify-between items-center mb-4">
-              <h3 className="text-lg font-black text-gray-900">Zippy Support</h3>
-              <button onClick={() => setShowHelpModal(false)} className="w-8 h-8 rounded-full bg-gray-100 text-gray-500 hover:bg-gray-200 font-bold flex items-center justify-center cursor-pointer">×</button>
+        <div
+          onClick={() => setShowHelpModal(false)}
+          className="fixed inset-0 z-[200] bg-slate-950/55 backdrop-blur-sm flex items-center justify-center p-4"
+        >
+          <div onClick={(e) => e.stopPropagation()} className="w-full max-w-sm bg-white rounded-3xl p-6 shadow-2xl">
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="text-base font-black text-slate-900">Zippy 24/7 Support</h3>
+              <button
+                type="button"
+                onClick={() => setShowHelpModal(false)}
+                className="w-8 h-8 rounded-full bg-slate-100 text-slate-600 font-bold flex items-center justify-center cursor-pointer"
+              >
+                ×
+              </button>
             </div>
-            <p className="text-xs font-semibold text-gray-500 mb-5 leading-relaxed">
-              {helpOrderId
-                ? `Need help with Order #${helpOrderId}? Reach out to our team and we will resolve it immediately.`
-                : 'Facing an issue with a live order, missing item, or payment? Reach out to us directly.'}
+            <p className="text-xs font-medium text-slate-500 mb-5 leading-relaxed">
+              Need help with a live order, missing item, or refund? Reach our team anytime.
             </p>
             <div className="space-y-2.5">
               <a
-                href={`mailto:support@zippygroceries.com?subject=${encodeURIComponent(helpOrderId ? `Help with Order #${helpOrderId}` : 'Zippy Order Support')}`}
-                className="w-full bg-[#0b5cff] text-white font-black text-xs py-3.5 rounded-xl flex items-center justify-center gap-2 hover:bg-blue-700 transition-colors"
+                href="mailto:support@zippygroceries.com?subject=Zippy%20Account%20Support"
+                className="w-full py-3 rounded-full bg-[#0b5cff] text-white text-xs font-extrabold flex items-center justify-center"
               >
-                ✉️ Email Support Team
+                Email Support Team
               </a>
-              <button onClick={() => setShowHelpModal(false)} className="w-full bg-gray-100 text-gray-700 font-black text-xs py-3.5 rounded-xl hover:bg-gray-200 transition-colors cursor-pointer">
-                Close
+              <button
+                type="button"
+                onClick={() => {
+                  setShowHelpModal(false);
+                  setView('help');
+                }}
+                className="w-full py-3 rounded-full bg-[#eef4ff] text-[#0b5cff] text-xs font-extrabold cursor-pointer"
+              >
+                Open Help Center
               </button>
             </div>
           </div>
