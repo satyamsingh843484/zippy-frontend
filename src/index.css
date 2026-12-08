@@ -1,1 +1,7 @@
 @import "tailwindcss";
+@media (max-width: 639px) {
+  [role="dialog"] button[type="submit"],
+  [role="dialog"] .modal-footer {
+    margin-bottom: max(12px, env(safe-area-inset-bottom));
+  }
+}

@@ -2113,7 +2113,7 @@ function AddressManagerModal({
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-[300] bg-slate-950/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className="fixed inset-0 z-[300] bg-slate-950/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-3 pb-8 sm:p-4"
       role="dialog"
       aria-modal="true"
     >
@@ -11309,7 +11309,7 @@ function AccountView({
       {showSettingsModal && (
         <div
           onClick={() => setShowSettingsModal(false)}
-          className="fixed inset-0 z-[200] bg-slate-950/55 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+          className="fixed inset-0 z-[200] bg-slate-950/55 backdrop-blur-sm flex items-end sm:items-center justify-center p-3 pb-8 sm:p-4"
         >
           <div
             onClick={(e) => e.stopPropagation()}
@@ -11329,7 +11329,7 @@ function AccountView({
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto overscroll-contain p-5 space-y-4">
+            <div className="flex-1 overflow-y-auto overscroll-contain p-5 pb-8 sm:pb-5 space-y-4">
               {/* Notification Preferences */}
               <div className="rounded-2xl bg-[#f8faff] border border-slate-200/75 p-3.5 space-y-3">
                 <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
@@ -11431,11 +11431,11 @@ function AccountView({
       {activeOrderModal && (
         <div
           onClick={() => setActiveOrderModal(null)}
-          className="fixed inset-0 z-[200] bg-slate-950/55 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+          className="fixed inset-0 z-[200] bg-slate-950/55 backdrop-blur-sm flex items-end sm:items-center justify-center p-3 pb-8 sm:p-4"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full sm:max-w-md max-h-[85dvh] bg-white rounded-t-[2rem] sm:rounded-3xl p-5 shadow-2xl overflow-y-auto overscroll-contain space-y-4"
+            className="w-full sm:max-w-md max-h-[85dvh] bg-white rounded-t-[2rem] sm:rounded-3xl p-5 pb-8 sm:pb-5 shadow-2xl overflow-y-auto overscroll-contain space-y-4"
           >
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div>
@@ -11525,7 +11525,7 @@ function AccountView({
       {showWalletModal && (
         <div
           onClick={() => setShowWalletModal(false)}
-          className="fixed inset-0 z-[200] bg-slate-950/55 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+          className="fixed inset-0 z-[200] bg-slate-950/55 backdrop-blur-sm flex items-end sm:items-center justify-center p-3 pb-8 sm:p-4"
         >
           <div
             onClick={(e) => e.stopPropagation()}
@@ -11545,7 +11545,7 @@ function AccountView({
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto overscroll-contain p-5 space-y-4">
+            <div className="flex-1 overflow-y-auto overscroll-contain p-5 pb-8 sm:pb-5 space-y-4">
               <div className="rounded-2xl bg-[#f4f7ff] border border-blue-100 p-4 space-y-3">
                 <p className="text-xs font-extrabold text-slate-800">Add Money to Wallet</p>
                 <div className="grid grid-cols-4 gap-2">
