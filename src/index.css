@@ -1,56 +1,41 @@
 @import "tailwindcss";
-@keyframes zippyInstantFly {
-  0% {
+@keyframes zippyBackdropIn {
+  from {
     opacity: 0;
-    transform: translate3d(0, 10px, 0) scale(0.88);
   }
-  20% {
+  to {
     opacity: 1;
-    transform: translate3d(0, -4px, 0) scale(1);
-  }
-  75% {
-    opacity: 1;
-    transform: translate3d(0, -14px, 0) scale(1);
-  }
-  100% {
-    opacity: 0;
-    transform: translate3d(0, -24px, 0) scale(0.95);
   }
 }
 
-@keyframes zippyBarSlide {
-  0% {
-    opacity: 0;
-    transform: translate3d(0, 8px, 0);
+@keyframes zippyDrawerMobileIn {
+  from {
+    transform: translate3d(0, 100%, 0);
   }
-  100% {
-    opacity: 1;
+  to {
     transform: translate3d(0, 0, 0);
   }
 }
 
-@keyframes zippyCheckPop {
-  0% {
-    transform: scale(0.65);
+@keyframes zippyDrawerDesktopIn {
+  from {
+    transform: translate3d(100%, 0, 0);
   }
-  70% {
-    transform: scale(1.1);
-  }
-  100% {
-    transform: scale(1);
+  to {
+    transform: translate3d(0, 0, 0);
   }
 }
 
-.animate-zippy-fly {
-  animation: zippyInstantFly 1.15s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-  will-change: transform, opacity;
+.animate-zippy-backdrop {
+  animation: zippyBackdropIn 0.24s ease-out both;
 }
 
-.animate-zippy-slide {
-  animation: zippyBarSlide 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-  will-change: transform, opacity;
+.animate-zippy-drawer {
+  animation: zippyDrawerMobileIn 0.36s cubic-bezier(0.32, 0.72, 0, 1) both;
 }
 
-.animate-zippy-pop {
-  animation: zippyCheckPop 0.22s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+@media (min-width: 768px) {
+  .animate-zippy-drawer {
+    animation: zippyDrawerDesktopIn 0.34s cubic-bezier(0.32, 0.72, 0, 1) both;
+  }
 }
