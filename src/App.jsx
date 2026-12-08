@@ -1,4 +1,4 @@
-import React, { useState, useEffect, } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { signInWithGoogle, logoutFirebase } from "./firebase";
 import { io } from 'socket.io-client';
 const HOST = window.location.hostname;
@@ -379,6 +379,64 @@ function LiquidGlassMobileNav({
 
 function SellerDashboard({ user, onLogout }) {
   const [products, setProducts] = useState([]);
+  const [togglingIds, setTogglingIds] = useState({});
+  const togglingIdsRef = useRef({});
+  const lastToggledAtRef = useRef({});
+
+  const handleToggleStock = async (product) => {
+    const id = product._id || product.id;
+    if (togglingIdsRef.current[id]) return;
+
+    const nextInStock = product.inStock === false ? true : false;
+
+    togglingIdsRef.current[id] = true;
+    lastToggledAtRef.current[id] = Date.now();
+    setTogglingIds((prev) => ({ ...prev, [id]: true }));
+    setProducts((prev) =>
+      prev.map((item) =>
+        (item._id || item.id) === id ? { ...item, inStock: nextInStock } : item
+      )
+    );
+
+    try {
+      const res = await fetch(`${API_URL}/products/${id}/toggle-stock`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ inStock: nextInStock }),
+      });
+
+      if (!res.ok) throw new Error('Failed to update stock');
+      const updated = await res.json();
+
+      lastToggledAtRef.current[id] = Date.now();
+      setProducts((prev) =>
+        prev.map((item) =>
+          (item._id || item.id) === id
+            ? {
+                ...item,
+                ...updated,
+                inStock: typeof updated?.inStock === 'boolean' ? updated.inStock : nextInStock,
+              }
+            : item
+        )
+      );
+    } catch (err) {
+      console.error(err);
+      setProducts((prev) =>
+        prev.map((item) =>
+          (item._id || item.id) === id ? { ...item, inStock: !nextInStock } : item
+        )
+      );
+      showToast('Could not update stock status. Please try again.', 'error');
+    } finally {
+      delete togglingIdsRef.current[id];
+      setTogglingIds((prev) => {
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
+    }
+  };
   const [orders, setOrders] = useState([]);
   const [newProduct, setNewProduct] = useState({ title: '', price: '', category: 'Fresh', file: null });
   const [previewUrl, setPreviewUrl] = useState(null);
@@ -450,15 +508,37 @@ function SellerDashboard({ user, onLogout }) {
   };
 
   const loadData = () => {
+    const fetchStartedAt = Date.now();
+
     fetch(`${API_URL}/products/all`)
-      .then(res => res.json())
-      .then(data => setProducts(data.filter(p => p.sellerId === user.id)))
-      .catch(err => console.error(err));
+      .then((res) => res.json())
+      .then((data) => {
+        const sellerList = Array.isArray(data)
+          ? data.filter((p) => p.sellerId === user.id)
+          : [];
+
+        setProducts((prev) =>
+          sellerList.map((serverItem) => {
+            const id = serverItem._id || serverItem.id;
+            const isToggling = Boolean(togglingIdsRef.current[id]);
+            const isStalePoll =
+              lastToggledAtRef.current[id] &&
+              fetchStartedAt < lastToggledAtRef.current[id];
+
+            if (isToggling || isStalePoll) {
+              const localItem = prev.find((p) => (p._id || p.id) === id);
+              if (localItem) return { ...serverItem, inStock: localItem.inStock };
+            }
+            return serverItem;
+          })
+        );
+      })
+      .catch((err) => console.error(err));
 
     fetch(`${API_URL}/orders/seller/${user.id}`)
-      .then(res => res.json())
-      .then(data => setOrders(data.reverse()))
-      .catch(err => console.error(err));
+      .then((res) => res.json())
+      .then((data) => setOrders(Array.isArray(data) ? data.reverse() : []))
+      .catch((err) => console.error(err));
   };
 
   useEffect(() => {
@@ -997,43 +1077,92 @@ function SellerDashboard({ user, onLogout }) {
                 </div>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                  {filteredProducts.map(p => (
-                    <div
-                      key={p._id}
-                      className="bg-white p-4 rounded-[1.5rem] border border-gray-200/80 shadow-2xs hover:shadow-md hover:border-blue-200 transition-all flex flex-col justify-between"
-                    >
-                      <div>
-                        <div className="relative h-36 w-full bg-[#f6f7fb] rounded-xl flex items-center justify-center mb-3 p-3 overflow-hidden">
-                          <span className="absolute top-2 left-2 text-[10px] font-black bg-white/90 text-gray-700 border border-gray-200 px-2 py-0.5 rounded-full">
-                            {p.category || 'General'}
-                          </span>
-                          <img
-                            src={resolveImg(p.imagePath)}
-                            alt={p.title}
-                            className="max-h-full max-w-full object-contain mix-blend-multiply"
-                            onError={(e) => (e.target.src = 'https://via.placeholder.com/150')}
-                          />
-                        </div>
-                        <h4 className="font-black text-sm text-gray-900 truncate">{p.title}</h4>
-                        <p className="text-[#0b5cff] font-black text-lg mt-0.5 mb-4">₹{p.price}</p>
-                      </div>
+                  {filteredProducts.map((p) => {
+                    const isOutOfStock = p.inStock === false;
+                    return (
+                      <div
+                        key={p._id}
+                        className={`bg-white p-4 rounded-[1.5rem] border shadow-2xs transition-all flex flex-col justify-between ${
+                          isOutOfStock
+                            ? 'border-rose-200/80 bg-rose-50/20'
+                            : 'border-gray-200/80 hover:shadow-md hover:border-blue-200'
+                        }`}
+                      >
+                        <div>
+                          <div className="relative h-36 w-full bg-[#f6f7fb] rounded-xl flex items-center justify-center mb-3 p-3 overflow-hidden">
+                            <span className="absolute top-2 left-2 text-[10px] font-black bg-white/90 text-gray-700 border border-gray-200 px-2 py-0.5 rounded-full">
+                              {p.category || 'General'}
+                            </span>
 
-                      <div className="flex gap-2 mt-auto">
-                        <button
-                          onClick={() => handleEditClick(p)}
-                          className="flex-1 bg-blue-50 text-[#0b5cff] font-black py-2 rounded-xl text-xs hover:bg-[#0b5cff] hover:text-white transition-colors cursor-pointer"
-                        >
-                          Edit
-                        </button>
-                        <button
-                          onClick={() => handleDelete(p._id || p.id)}
-                          className="flex-1 bg-rose-50 text-rose-600 font-black py-2 rounded-xl text-xs hover:bg-rose-600 hover:text-white transition-colors cursor-pointer"
-                        >
-                          Delete
-                        </button>
+                            <span
+                              className={`absolute top-2 right-2 text-[10px] font-black px-2 py-0.5 rounded-full ${
+                                isOutOfStock
+                                  ? 'bg-rose-100 text-rose-700 border border-rose-200'
+                                  : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                              }`}
+                            >
+                              {isOutOfStock ? 'Out of Stock' : 'In Stock'}
+                            </span>
+
+                            <img
+                              src={resolveImg(p.imagePath)}
+                              alt={p.title}
+                              className={`max-h-full max-w-full object-contain mix-blend-multiply transition-all ${
+                                isOutOfStock ? 'opacity-45 grayscale' : ''
+                              }`}
+                              onError={(e) => (e.target.src = 'https://via.placeholder.com/150')}
+                            />
+                          </div>
+
+                          <h4 className="font-black text-sm text-gray-900 truncate">{p.title}</h4>
+                          <p className="text-[#0b5cff] font-black text-lg mt-0.5 mb-3">₹{p.price}</p>
+                        </div>
+
+                        <div className="space-y-2.5 mt-auto">
+                          {/* Stock Toggle Row */}
+                          <div className="flex items-center justify-between bg-[#f6f7fb] rounded-xl px-3 py-2 border border-gray-200/60">
+                            <span
+                              className={`text-[11px] font-extrabold ${
+                                isOutOfStock ? 'text-rose-600' : 'text-emerald-700'
+                              }`}
+                            >
+                              {isOutOfStock ? 'Unavailable' : 'Available'}
+                            </span>
+                            <button
+                              type="button"
+                              disabled={Boolean(togglingIds[p._id || p.id])}
+                              onClick={() => handleToggleStock(p)}
+                              className={`relative w-10 h-5 rounded-full p-0.5 transition-colors duration-200 cursor-pointer disabled:opacity-60 ${
+                                isOutOfStock ? 'bg-gray-300' : 'bg-emerald-500'
+                              }`}
+                              aria-label={`Toggle stock for ${p.title}`}
+                            >
+                              <span
+                                className={`block w-4 h-4 rounded-full bg-white shadow-xs transition-transform duration-200 ${
+                                  isOutOfStock ? 'translate-x-0' : 'translate-x-5'
+                                }`}
+                              />
+                            </button>
+                          </div>
+
+                          <div className="flex gap-2">
+                            <button
+                              onClick={() => handleEditClick(p)}
+                              className="flex-1 bg-blue-50 text-[#0b5cff] font-black py-2 rounded-xl text-xs hover:bg-[#0b5cff] hover:text-white transition-colors cursor-pointer"
+                            >
+                              Edit
+                            </button>
+                            <button
+                              onClick={() => handleDelete(p._id || p.id)}
+                              className="flex-1 bg-rose-50 text-rose-600 font-black py-2 rounded-xl text-xs hover:bg-rose-600 hover:text-white transition-colors cursor-pointer"
+                            >
+                              Delete
+                            </button>
+                          </div>
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -1534,6 +1663,8 @@ export default function App() {
   const getUniversalId = (item) => String(item._id || item.id || item.title);
 
   const addToCart = (product) => {
+    if (product?.inStock === false) return;
+
     setCart((prev) => {
       // 1. Naye product ki universal ID nikalo
       const incomingId = getUniversalId(product);
@@ -2143,7 +2274,7 @@ function AddressManagerModal({
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-4 space-y-3">
+        <div className="flex-1 overflow-y-auto overscroll-contain p-5 pb-14 sm:pb-5 space-y-3">
           {!showAddForm ? (
             <>
               <button
@@ -3550,7 +3681,13 @@ const filteredProducts = activeTheme === 'All'
                />
                             <p className="text-xs font-black text-gray-800">{item.title}</p>
                          </div>
-                         <span className="text-xs font-black text-blue-600">₹{item.price}</span>
+                         {item.inStock === false ? (
+  <span className="text-[10px] font-black text-rose-600 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-full">
+    Out of Stock
+  </span>
+) : (
+  <span className="text-xs font-black text-blue-600">₹{item.price}</span>
+)}
                       </div>
                    ))}
                 </div>
@@ -3721,6 +3858,7 @@ const filteredProducts = activeTheme === 'All'
             <>
               {filteredProducts.map((p) => {
   const id = p._id || p.id;
+  const isOutOfStock = p.inStock === false;
   const cartItem = cart.find((c) => (c._id || c.id) === id);
   const qty = cartItem ? cartItem.quantity || 0 : 0;
   const isWishlisted = wishlist.includes(id);
@@ -3735,7 +3873,11 @@ const filteredProducts = activeTheme === 'All'
     <div
       key={id}
       onClick={() => openProduct(p)}
-      className="group bg-white rounded-2xl border border-gray-200/80 hover:border-[#0b5cff]/40 hover:shadow-[0_12px_28px_rgba(11,92,255,0.10)] transition-all duration-300 cursor-pointer flex flex-col h-full overflow-hidden"
+      className={`group bg-white rounded-2xl border transition-all duration-300 cursor-pointer flex flex-col h-full overflow-hidden ${
+        isOutOfStock
+          ? 'border-gray-200/80 opacity-85'
+          : 'border-gray-200/80 hover:border-[#0b5cff]/40 hover:shadow-[0_12px_28px_rgba(11,92,255,0.10)]'
+      }`}
     >
       <div className="relative w-full aspect-square bg-[#f4f7fc] overflow-visible">
         <div className="w-full h-full rounded-t-2xl overflow-hidden">
@@ -3747,10 +3889,18 @@ const filteredProducts = activeTheme === 'All'
             }
             alt={p.title}
             loading="lazy"
-            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+            className={`w-full h-full object-cover transition-transform duration-500 ${
+              isOutOfStock ? 'grayscale opacity-50' : 'group-hover:scale-105'
+            }`}
             onError={(e) => (e.target.src = 'https://via.placeholder.com/400')}
           />
         </div>
+
+        {isOutOfStock && (
+          <span className="absolute top-2 left-2 z-10 px-2 py-0.5 rounded-md bg-rose-600 text-white text-[9px] font-black uppercase tracking-wider shadow-xs">
+            Out of Stock
+          </span>
+        )}
 
         <button
           type="button"
@@ -3792,7 +3942,15 @@ const filteredProducts = activeTheme === 'All'
           onClick={(e) => e.stopPropagation()}
           className="absolute right-2 -bottom-4 z-20"
         >
-          {qty > 0 ? (
+          {isOutOfStock ? (
+            <button
+              type="button"
+              disabled
+              className="h-8 px-2.5 rounded-xl bg-gray-100 border border-gray-300 text-gray-500 font-extrabold text-[10px] tracking-wide shadow-xs cursor-not-allowed whitespace-nowrap"
+            >
+              OUT OF STOCK
+            </button>
+          ) : qty > 0 ? (
             <div className="h-8 min-w-[74px] px-1.5 rounded-xl bg-[#0b5cff] text-white font-extrabold text-xs flex items-center justify-between gap-1.5 shadow-[0_6px_14px_rgba(11,92,255,0.32)]">
               <button
                 type="button"
@@ -3828,7 +3986,7 @@ const filteredProducts = activeTheme === 'All'
         </span>
 
         <div className="flex items-baseline gap-1.5">
-          <span className="text-sm md:text-base font-black text-gray-900 leading-none">
+          <span className={`text-sm md:text-base font-black leading-none ${isOutOfStock ? 'text-gray-400' : 'text-gray-900'}`}>
             ₹{p.price}
           </span>
           {discount > 0 && (
@@ -3838,42 +3996,50 @@ const filteredProducts = activeTheme === 'All'
           )}
         </div>
 
-        {discount > 0 && (
+        {discount > 0 && !isOutOfStock && (
           <span className="text-[10px] font-extrabold text-[#0b5cff] mt-1">
             {discount}% OFF on MRP
           </span>
         )}
 
-        <h4 className="text-xs md:text-[13px] font-bold text-gray-900 line-clamp-2 leading-snug mt-1 min-h-[34px] group-hover:text-[#0b5cff] transition-colors">
+        <h4 className={`text-xs md:text-[13px] font-bold line-clamp-2 leading-snug mt-1 min-h-[34px] transition-colors ${
+          isOutOfStock ? 'text-gray-500' : 'text-gray-900 group-hover:text-[#0b5cff]'
+        }`}>
           {p.title}
         </h4>
 
         <div className="mt-auto pt-2 flex flex-col gap-1">
           <div className="flex items-center gap-1">
-  <span className="text-amber-400 text-[11px] leading-none">
-    {'★'.repeat(Math.round(ratingInfo.avg))}
-    {'☆'.repeat(5 - Math.round(ratingInfo.avg))}
-  </span>
-  <span className="text-[10px] font-bold text-gray-500">
-    {ratingInfo.avg} ({ratingInfo.count})
-  </span>
-</div>
-          <div className="flex items-center gap-1 text-[10px] font-bold text-gray-500">
-            <svg
-              className="w-3 h-3 text-[#0b5cff] shrink-0"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-              strokeWidth={2.3}
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d="M12 8v4l3 2m6-2a9 9 0 11-18 0 9 9 0 0118 0z"
-              />
-            </svg>
-            <span>10 mins</span>
+            <span className="text-amber-400 text-[11px] leading-none">
+              {'★'.repeat(Math.round(ratingInfo.avg))}
+              {'☆'.repeat(5 - Math.round(ratingInfo.avg))}
+            </span>
+            <span className="text-[10px] font-bold text-gray-500">
+              {ratingInfo.avg} ({ratingInfo.count})
+            </span>
           </div>
+          {isOutOfStock ? (
+            <div className="flex items-center gap-1 text-[10px] font-extrabold text-rose-500">
+              <span>Currently unavailable</span>
+            </div>
+          ) : (
+            <div className="flex items-center gap-1 text-[10px] font-bold text-gray-500">
+              <svg
+                className="w-3 h-3 text-[#0b5cff] shrink-0"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth={2.3}
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M12 8v4l3 2m6-2a9 9 0 11-18 0 9 9 0 0118 0z"
+                />
+              </svg>
+              <span>10 mins</span>
+            </div>
+          )}
         </div>
       </div>
     </div>
