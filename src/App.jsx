@@ -8080,53 +8080,215 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
               </div>
             </div>
           )}
-          {/* ZIPPY WALLET PAY TOGGLE */}
-              {user && (
-                <div
-                  onClick={() => {
-                    if (Number(walletBalance) > 0) {
-                      setUseWallet((prev) => !prev);
-                    }
-                  }}
-                  className={`mb-28 md:mb-20 rounded-2xl p-3.5 border transition flex items-center justify-between gap-3 ${
-                    Number(walletBalance) <= 0
-                      ? 'bg-slate-50 border-slate-200/80 opacity-85 cursor-not-allowed'
-                      : useWallet
-                      ? 'bg-[#eef4ff] border-[#0b5cff] ring-2 ring-[#0b5cff]/15 cursor-pointer'
-                      : 'bg-white border-slate-200/80 hover:border-blue-300 cursor-pointer'
-                  }`}
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-9 h-9 rounded-xl bg-[#0b5cff] text-white flex items-center justify-center shrink-0">
-                      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
-                      </svg>
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-xs font-extrabold text-slate-900">
-                        Use Zippy Wallet (₹{Number(walletBalance || 0)})
-                      </p>
-                      <p className="text-[11px] font-semibold text-slate-500">
-                        {Number(walletBalance) <= 0
-                          ? 'Balance is ₹0 · Add money in My Account'
-                          : useWallet
-                          ? `₹${walletDeduction} applied · Pay ₹${payableAmount} remaining`
-                          : 'Tap to pay with your wallet balance'}
-                      </p>
-                    </div>
-                  </div>
+          {/* PREMIUM PAYMENT METHOD SELECTOR */}
+              {user && (() => {
+                const bal = Number(walletBalance || 0);
+                const hasBalance = bal > 0;
+                const walletSelected = useWallet && hasBalance;
+                const onlineSelected = !walletSelected;
+                const remainingAfterOrder = Math.max(0, bal - walletDeduction);
 
-                  <div
-                    className={`w-10 h-5.5 rounded-full p-0.5 transition-colors shrink-0 flex items-center ${
-                      useWallet && Number(walletBalance) > 0
-                        ? 'bg-[#0b5cff] justify-end'
-                        : 'bg-slate-200 justify-start'
-                    }`}
-                  >
-                    <span className="w-4.5 h-4.5 rounded-full bg-white shadow-xs block" />
+                return (
+                  <div className="mt-5 mb-28 md:mb-20 space-y-3">
+                    {/* HEADER ROW */}
+                    <div className="flex items-center justify-between px-0.5">
+                      <div className="flex items-center gap-2">
+                        <span className="w-2 h-2 rounded-full bg-[#0b5cff]" />
+                        <span className="text-[11px] font-extrabold uppercase tracking-[0.12em] text-slate-600">
+                          Payment Method
+                        </span>
+                      </div>
+
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200/70 text-[10px] font-extrabold uppercase tracking-wider text-emerald-700">
+                        <svg className="w-3 h-3" viewBox="0 0 20 20" fill="currentColor">
+                          <path
+                            fillRule="evenodd"
+                            d="M10 1a4.5 4.5 0 00-4.5 4.5V9H5a2 2 0 00-2 2v6a2 2 0 002 2h10a2 2 0 002-2v-6a2 2 0 00-2-2h-.5V5.5A4.5 4.5 0 0010 1zm3 8V5.5a3 3 0 10-6 0V9h6z"
+                            clipRule="evenodd"
+                          />
+                        </svg>
+                        Encrypted
+                      </span>
+                    </div>
+
+                    {/* 2-COLUMN BENTO SELECTOR */}
+                    <div className="grid grid-cols-2 gap-3">
+                      {/* LEFT CARD: ZIPPY WALLET */}
+                      <button
+                        type="button"
+                        disabled={!hasBalance}
+                        onClick={() => setUseWallet(true)}
+                        className={`relative rounded-[1.35rem] p-3.5 text-left transition-colors duration-150 flex flex-col justify-between min-h-[126px] ${
+                          !hasBalance
+                            ? 'bg-slate-50 border border-slate-200/80 opacity-60 cursor-not-allowed'
+                            : walletSelected
+                            ? 'bg-[#f4f8ff] border-2 border-[#0b5cff] shadow-[0_6px_18px_rgba(11,92,255,0.10)] cursor-pointer'
+                            : 'bg-white border border-slate-200/90 hover:border-blue-300 cursor-pointer'
+                        }`}
+                      >
+                        {/* FLYING INSTANT PAY CHIP (TRIGGERS ON SELECT) */}
+                        {walletSelected && (
+                          <span
+                            key="instant-pay-fly"
+                            className="animate-zippy-fly pointer-events-none absolute -top-2.5 left-1/2 -translate-x-1/2 z-20 whitespace-nowrap inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#0b5cff] text-white text-[10px] font-extrabold shadow-md shadow-blue-500/30"
+                          >
+                            <svg className="w-3 h-3 text-amber-300" viewBox="0 0 24 24" fill="currentColor">
+                              <path d="M13 2L4.5 13.5h6.2L9.8 22 19.5 10.5h-6.2L13 2z" />
+                            </svg>
+                            Instant Pay
+                          </span>
+                        )}
+
+                        {/* Top Row: Icon + Check Circle */}
+                        <div className="flex items-start justify-between gap-2 w-full">
+                          <span
+                            className={`w-10 h-10 rounded-xl flex items-center justify-center transition-colors duration-150 ${
+                              walletSelected
+                                ? 'bg-[#0b5cff] text-white shadow-sm shadow-blue-500/25'
+                                : 'bg-slate-100 text-slate-600'
+                            }`}
+                          >
+                            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.1}>
+                              <path strokeLinecap="round" strokeLinejoin="round" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
+                            </svg>
+                          </span>
+
+                          <span
+                            className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 transition-colors duration-150 ${
+                              walletSelected
+                                ? 'bg-[#0b5cff] text-white animate-zippy-pop'
+                                : 'bg-white border-2 border-slate-200'
+                            }`}
+                          >
+                            {walletSelected && (
+                              <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3.2}>
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                              </svg>
+                            )}
+                          </span>
+                        </div>
+
+                        {/* Bottom Row: Title + Balance Pill + Subtitle */}
+                        <div className="mt-3.5">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span
+                              className={`text-[14px] font-black tracking-tight leading-none ${
+                                walletSelected ? 'text-[#0b5cff]' : 'text-slate-900'
+                              }`}
+                            >
+                              Wallet
+                            </span>
+                            <span
+                              className={`text-[10.5px] font-extrabold px-2 py-0.5 rounded-md tabular-nums leading-tight ${
+                                walletSelected
+                                  ? 'bg-[#0b5cff] text-white'
+                                  : hasBalance
+                                  ? 'bg-[#eef4ff] text-[#0b5cff]'
+                                  : 'bg-slate-200 text-slate-500'
+                              }`}
+                            >
+                              ₹{bal}
+                            </span>
+                          </div>
+
+                          <p
+                            className={`text-[11px] font-bold mt-1.5 truncate ${
+                              walletSelected ? 'text-[#0b5cff]' : 'text-slate-500'
+                            }`}
+                          >
+                            {!hasBalance
+                              ? 'Add money in Account'
+                              : bal >= finalAmount
+                              ? '1-tap instant pay'
+                              : `Split with UPI`}
+                          </p>
+                        </div>
+                      </button>
+
+                      {/* RIGHT CARD: UPI / CARDS */}
+                      <button
+                        type="button"
+                        onClick={() => setUseWallet(false)}
+                        className={`relative rounded-[1.35rem] p-3.5 text-left transition-colors duration-150 flex flex-col justify-between min-h-[126px] cursor-pointer ${
+                          onlineSelected
+                            ? 'bg-[#f4f8ff] border-2 border-[#0b5cff] shadow-[0_6px_18px_rgba(11,92,255,0.10)]'
+                            : 'bg-white border border-slate-200/90 hover:border-blue-300'
+                        }`}
+                      >
+                        {/* Top Row: Icon + Check Circle */}
+                        <div className="flex items-start justify-between gap-2 w-full">
+                          <span
+                            className={`w-10 h-10 rounded-xl flex items-center justify-center transition-colors duration-150 ${
+                              onlineSelected
+                                ? 'bg-[#0b5cff] text-white shadow-sm shadow-blue-500/25'
+                                : 'bg-slate-100 text-slate-600'
+                            }`}
+                          >
+                            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.1}>
+                              <rect x="3" y="5" width="18" height="14" rx="2.5" />
+                              <path strokeLinecap="round" d="M3 10h18M7 15h3" />
+                            </svg>
+                          </span>
+
+                          <span
+                            className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 transition-colors duration-150 ${
+                              onlineSelected
+                                ? 'bg-[#0b5cff] text-white animate-zippy-pop'
+                                : 'bg-white border-2 border-slate-200'
+                            }`}
+                          >
+                            {onlineSelected && (
+                              <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3.2}>
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                              </svg>
+                            )}
+                          </span>
+                        </div>
+
+                        {/* Bottom Row: Title + Subtitle */}
+                        <div className="mt-3.5">
+                          <span
+                            className={`text-[14px] font-black tracking-tight leading-none block ${
+                              onlineSelected ? 'text-[#0b5cff]' : 'text-slate-900'
+                            }`}
+                          >
+                            UPI / Cards
+                          </span>
+                          <p
+                            className={`text-[11px] font-bold mt-1.5 truncate tabular-nums ${
+                              onlineSelected ? 'text-[#0b5cff]' : 'text-slate-500'
+                            }`}
+                          >
+                            GPay, PhonePe · ₹{finalAmount}
+                          </p>
+                        </div>
+                      </button>
+                    </div>
+
+                    {/* EMERALD INSTANT SUMMARY BAR (SLIDES IN ON WALLET SELECT) */}
+                    {walletSelected && (
+                      <div className="animate-zippy-slide rounded-2xl bg-[#ecfdf5] border border-emerald-200/60 px-3.5 py-2.5 flex items-center justify-between gap-2.5">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span className="w-6 h-6 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
+                              <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                            </svg>
+                          </span>
+                          <span className="text-[12px] font-extrabold text-emerald-950 truncate tabular-nums">
+                            {payableAmount === 0
+                              ? `Paying ₹${walletDeduction} from wallet`
+                              : `₹${walletDeduction} wallet + ₹${payableAmount} UPI`}
+                          </span>
+                        </div>
+
+                        <span className="shrink-0 px-2.5 py-1 rounded-lg bg-white text-[10.5px] font-black uppercase tracking-wide text-emerald-700 shadow-2xs tabular-nums">
+                          Left ₹{remainingAfterOrder}
+                        </span>
+                      </div>
+                    )}
                   </div>
-                </div>
-              )}
+                );
+              })()}
         </div>
 
         {cart.length > 0 && (
@@ -8180,17 +8342,21 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
               >
                 <div className="text-left tabular-nums">
                   <span className="text-[13px] font-extrabold block leading-none tracking-tight">
-                    {!user
-                      ? 'Login'
-                      : !selectedAddress
-                      ? 'Add Address'
-                      : payableAmount === 0
-                      ? 'Pay with Wallet'
-                      : 'Place Order'}
-                  </span>
-                  <span className="text-[10.5px] font-bold text-blue-100 block leading-none mt-1">
-                    ₹{payableAmount}
-                  </span>
+                 {!user
+                   ? 'Login'
+                   : !selectedAddress
+                   ? 'Add Address'
+                   : useWallet && payableAmount === 0
+                   ? 'Pay with Wallet'
+                   : useWallet && walletDeduction > 0
+                   ? 'Pay Remaining'
+                   : 'Place Order'}
+               </span>
+               <span className="text-[10.5px] font-bold text-blue-100 block leading-none mt-1">
+                 {useWallet && payableAmount === 0
+                   ? `₹${walletDeduction}`
+                   : `₹${payableAmount}`}
+               </span>
                 </div>
 
                 <span className="w-9 h-9 rounded-full bg-white text-[#0b5cff] shadow-xs flex items-center justify-center shrink-0 group-hover:translate-x-0.5 transition-transform">
