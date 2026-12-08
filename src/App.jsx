@@ -1272,6 +1272,28 @@ export default function App() {
       await fetch(`${API_URL}/addresses/${addrId}`, { method: 'DELETE' });
     } catch {}
   };
+  const [walletBalance, setWalletBalance] = useState(0);
+  const [walletTransactions, setWalletTransactions] = useState([]);
+
+  const refreshWallet = async () => {
+    if (!user) {
+      setWalletBalance(0);
+      setWalletTransactions([]);
+      return;
+    }
+    try {
+      const res = await fetch(`${API_URL}/wallet/${encodeURIComponent(userKey)}`);
+      if (res.ok) {
+        const data = await res.json();
+        setWalletBalance(Number(data.balance || 0));
+        setWalletTransactions(Array.isArray(data.transactions) ? data.transactions : []);
+      }
+    } catch {}
+  };
+
+  useEffect(() => {
+    refreshWallet();
+  }, [userKey, user]);
 
   // 1. App load hote hi pehle LocalStorage check karo
   const [cart, setCart] = useState(() => {
@@ -1785,6 +1807,9 @@ export default function App() {
     onSelectAddress={handleSelectAddress}
     onOpenAddressModal={openAddressModal}
     onDeleteAddress={handleDeleteAddress}
+    walletBalance={walletBalance}
+    walletTransactions={walletTransactions}
+    refreshWallet={refreshWallet}
   />
 )}
         {view === 'help' && (!user || user.role === 'CUSTOMER') && <HelpView setView={setView} />}
@@ -1841,6 +1866,8 @@ export default function App() {
           setIsPaying={setIsPaying}
           selectedAddress={selectedAddress}
           onOpenAddressModal={() => setIsAddressModalOpen(true)}
+          walletBalance={walletBalance}
+          refreshWallet={refreshWallet}
         />
       )}
 
@@ -6955,7 +6982,7 @@ function ZippyCafeSection({ cart = [], addToCart, removeFromCart, onOpenCart }) 
   );
 }
 
-function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCart, removeFromCart, startTracking, setIsPaying, selectedAddress, onOpenAddressModal }) {
+function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCart, removeFromCart, startTracking, setIsPaying, selectedAddress, onOpenAddressModal, walletBalance = 0, refreshWallet }) {
   const cartTotal = cart.reduce((total, item) => total + (item.price * item.quantity), 0);
   const inrTotal = parseFloat((cartTotal).toFixed(2));
   const saved = (cartTotal * 0.15).toFixed(2);
@@ -7214,6 +7241,9 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
 
   const cartIds = new Set(cart.map((c) => c._id || c.id));
   const suggestedItems = upsellProducts.filter((p) => !cartIds.has(p._id || p.id)).slice(0, 6);
+  const [useWallet, setUseWallet] = useState(false);
+  const walletDeduction = useWallet && user ? Math.min(Number(walletBalance || 0), finalAmount) : 0;
+  const payableAmount = Math.max(0, finalAmount - walletDeduction);
 
   const handleCheckout = async () => {
     if (!user) {
@@ -7233,8 +7263,56 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
       return;
     }
 
+    const activeUserId = user._id || user.id || user.email;
     setIsPaying?.(true);
 
+    // CASE 1: Wallet covers 100% of the order (No Razorpay needed)
+    if (payableAmount === 0 && walletDeduction > 0) {
+      try {
+        const debitRes = await fetch(`${API_URL}/wallet/debit`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            userId: activeUserId,
+            amount: walletDeduction,
+            orderNote: `Paid for Zippy Order (${cart.length} items)`,
+          }),
+        });
+
+        if (!debitRes.ok) {
+          setIsPaying?.(false);
+          alert("Insufficient wallet balance. Please refresh and try again.");
+          return;
+        }
+
+        await fetch(`${API_URL}/orders/place`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            customerName: selectedAddress.fullName || user.name,
+            customerId: activeUserId,
+            totalAmount: finalAmount,
+            cart: cart,
+            deliveryAddress: selectedAddress,
+            deliveryNote: deliveryNote,
+            paymentId: `ZIPPY_WALLET_${Date.now()}`,
+          }),
+        });
+
+        await refreshWallet?.();
+        setIsPaying?.(false);
+        setCart([]);
+        setIsCartOpen(false);
+        startTracking(`WALLET_${Date.now()}`);
+      } catch (err) {
+        console.error(err);
+        setIsPaying?.(false);
+        alert("Wallet payment failed. Please try again.");
+      }
+      return;
+    }
+
+    // CASE 2: Razorpay (Full or Remaining Balance after Wallet)
     const res = await loadRazorpayScript();
     if (!res) {
       setIsPaying?.(false);
@@ -7246,7 +7324,7 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
       const orderData = await fetch(`${API_URL}/payment/create-order`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ amount: finalAmount })
+        body: JSON.stringify({ amount: payableAmount }),
       }).then((t) => t.json());
 
       if (!orderData || !orderData.id) {
@@ -7260,13 +7338,16 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
         amount: orderData.amount,
         currency: orderData.currency,
         name: "Zippy Groceries",
-        description: `Order total after ₹${actualDiscount + cappedCouponDiscount} Discount`,
+        description:
+          walletDeduction > 0
+            ? `Remaining ₹${payableAmount} (₹${walletDeduction} via Wallet)`
+            : `Order total after ₹${actualDiscount + cappedCouponDiscount} Discount`,
         image: "https://images.unsplash.com/photo-1542838132-92c53300491e?w=100",
         order_id: orderData.id,
         modal: {
           ondismiss: function () {
             setIsPaying?.(false);
-          }
+          },
         },
         handler: async function (response) {
           const verifyData = await fetch(`${API_URL}/payment/verify-payment`, {
@@ -7276,24 +7357,37 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
               razorpay_order_id: response.razorpay_order_id,
               razorpay_payment_id: response.razorpay_payment_id,
               razorpay_signature: response.razorpay_signature,
-            })
+            }),
           });
 
           if (verifyData.ok) {
+            if (walletDeduction > 0) {
+              await fetch(`${API_URL}/wallet/debit`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  userId: activeUserId,
+                  amount: walletDeduction,
+                  orderNote: `Partial Wallet Payment for Order`,
+                }),
+              });
+            }
+
             await fetch(`${API_URL}/orders/place`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
                 customerName: selectedAddress.fullName || user.name,
-                customerId: user._id || user.id || user.email,
+                customerId: activeUserId,
                 totalAmount: finalAmount,
                 cart: cart,
                 deliveryAddress: selectedAddress,
                 deliveryNote: deliveryNote,
                 paymentId: response.razorpay_payment_id,
-              })
+              }),
             });
 
+            await refreshWallet?.();
             setIsPaying?.(false);
             setCart([]);
             setIsCartOpen(false);
@@ -7308,7 +7402,7 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
           email: user?.email || "customer@zippy.in",
           contact: selectedAddress.phone || user?.phone || "9999999999",
         },
-        theme: { color: "#0b5cff" }
+        theme: { color: "#0b5cff" },
       };
 
       const paymentObject = new window.Razorpay(options);
@@ -7986,6 +8080,53 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
               </div>
             </div>
           )}
+          {/* ZIPPY WALLET PAY TOGGLE */}
+              {user && (
+                <div
+                  onClick={() => {
+                    if (Number(walletBalance) > 0) {
+                      setUseWallet((prev) => !prev);
+                    }
+                  }}
+                  className={`mb-28 md:mb-20 rounded-2xl p-3.5 border transition flex items-center justify-between gap-3 ${
+                    Number(walletBalance) <= 0
+                      ? 'bg-slate-50 border-slate-200/80 opacity-85 cursor-not-allowed'
+                      : useWallet
+                      ? 'bg-[#eef4ff] border-[#0b5cff] ring-2 ring-[#0b5cff]/15 cursor-pointer'
+                      : 'bg-white border-slate-200/80 hover:border-blue-300 cursor-pointer'
+                  }`}
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-9 h-9 rounded-xl bg-[#0b5cff] text-white flex items-center justify-center shrink-0">
+                      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
+                      </svg>
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-extrabold text-slate-900">
+                        Use Zippy Wallet (₹{Number(walletBalance || 0)})
+                      </p>
+                      <p className="text-[11px] font-semibold text-slate-500">
+                        {Number(walletBalance) <= 0
+                          ? 'Balance is ₹0 · Add money in My Account'
+                          : useWallet
+                          ? `₹${walletDeduction} applied · Pay ₹${payableAmount} remaining`
+                          : 'Tap to pay with your wallet balance'}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div
+                    className={`w-10 h-5.5 rounded-full p-0.5 transition-colors shrink-0 flex items-center ${
+                      useWallet && Number(walletBalance) > 0
+                        ? 'bg-[#0b5cff] justify-end'
+                        : 'bg-slate-200 justify-start'
+                    }`}
+                  >
+                    <span className="w-4.5 h-4.5 rounded-full bg-white shadow-xs block" />
+                  </div>
+                </div>
+              )}
         </div>
 
         {cart.length > 0 && (
@@ -8039,10 +8180,16 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
               >
                 <div className="text-left tabular-nums">
                   <span className="text-[13px] font-extrabold block leading-none tracking-tight">
-                    {!user ? 'Login' : !selectedAddress ? 'Add Address' : 'Place Order'}
+                    {!user
+                      ? 'Login'
+                      : !selectedAddress
+                      ? 'Add Address'
+                      : payableAmount === 0
+                      ? 'Pay with Wallet'
+                      : 'Place Order'}
                   </span>
                   <span className="text-[10.5px] font-bold text-blue-100 block leading-none mt-1">
-                    ₹{finalAmount}
+                    ₹{payableAmount}
                   </span>
                 </div>
 
@@ -10013,6 +10160,9 @@ function AccountView({
   onSelectAddress,
   onOpenAddressModal,
   onDeleteAddress,
+  walletBalance = 0,
+  walletTransactions = [],
+  refreshWallet,
 }) {
   const [myOrders, setMyOrders] = useState([]);
   const [filterTab, setFilterTab] = useState('ALL');
@@ -10026,6 +10176,9 @@ function AccountView({
   const [showHelpModal, setShowHelpModal] = useState(false);
   const [activeOrderModal, setActiveOrderModal] = useState(null);
   const [copiedRefer, setCopiedRefer] = useState(false);
+  const [showWalletModal, setShowWalletModal] = useState(false);
+  const [topupAmount, setTopupAmount] = useState('200');
+  const [addingMoney, setAddingMoney] = useState(false);
 
   // Persistent Settings Preferences
   const [prefs, setPrefs] = useState(() => {
@@ -10052,7 +10205,7 @@ function AccountView({
 
   // Lock background scroll whenever any Account modal is open
   const anyModalOpen =
-    showSettingsModal || showPlusModal || showHelpModal || Boolean(activeOrderModal);
+    showSettingsModal || showPlusModal || showHelpModal || showWalletModal || Boolean(activeOrderModal);
 
   useEffect(() => {
     if (!anyModalOpen) return;
@@ -10095,9 +10248,77 @@ function AccountView({
 
   const defaultAddress = selectedAddress || savedAddresses[0] || null;
   const totalSpent = myOrders.reduce((sum, o) => sum + Number(o.totalAmount || 0), 0);
-  const walletBalance = Math.round(totalSpent * 0.1);
   const totalSaved = Math.round(totalSpent * 0.15);
   const referralCode = `ZIPPY-${user.name.replace(/\s+/g, '').substring(0, 4).toUpperCase()}50`;
+  const handleAddMoneyToWallet = async () => {
+    const amt = Number(topupAmount);
+    if (!amt || amt < 10) return alert('Minimum top-up is ₹10');
+    setAddingMoney(true);
+
+    const loaded = await loadRazorpayScript();
+    if (!loaded) {
+      setAddingMoney(false);
+      return alert('Razorpay failed to load. Are you online?');
+    }
+
+    try {
+      const orderData = await fetch(`${API_URL}/payment/create-order`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ amount: amt }),
+      }).then((r) => r.json());
+
+      if (!orderData || !orderData.id) {
+        setAddingMoney(false);
+        return alert('Server error! Could not start wallet top-up.');
+      }
+
+      const rzp = new window.Razorpay({
+        key: 'rzp_test_T4Zw9v5VFk4BbP',
+        amount: orderData.amount,
+        currency: orderData.currency,
+        name: 'Zippy Wallet',
+        description: `Add ₹${amt} to Zippy Wallet`,
+        order_id: orderData.id,
+        modal: { ondismiss: () => setAddingMoney(false) },
+        handler: async (response) => {
+          const verify = await fetch(`${API_URL}/payment/verify-payment`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              razorpay_order_id: response.razorpay_order_id,
+              razorpay_payment_id: response.razorpay_payment_id,
+              razorpay_signature: response.razorpay_signature,
+            }),
+          });
+          if (verify.ok) {
+            await fetch(`${API_URL}/wallet/add`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                userId: currentUserId,
+                amount: amt,
+                paymentId: response.razorpay_payment_id,
+              }),
+            });
+            await refreshWallet?.();
+          } else {
+            alert('Payment verification failed.');
+          }
+          setAddingMoney(false);
+        },
+        prefill: {
+          name: user?.name || 'Zippy Customer',
+          email: user?.email || 'customer@zippy.in',
+        },
+        theme: { color: '#0b5cff' },
+      });
+      rzp.open();
+    } catch (err) {
+      console.error(err);
+      setAddingMoney(false);
+    }
+  };
 
   const formatOrderDate = (order) => {
     if (!order?.createdAt) return 'Recent order';
@@ -10292,17 +10513,24 @@ function AccountView({
               <div className="absolute -left-10 -bottom-10 w-32 h-32 bg-cyan-300/15 rounded-full blur-2xl pointer-events-none" />
 
               <div className="relative z-10 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-11 h-11 rounded-2xl bg-white/18 backdrop-blur-md border border-white/25 flex items-center justify-center shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setShowWalletModal(true)}
+                  className="flex items-center gap-3 min-w-0 text-left cursor-pointer group active:scale-[0.98] transition"
+                >
+                  <div className="w-11 h-11 rounded-2xl bg-white/18 backdrop-blur-md border border-white/25 group-hover:bg-white/25 flex items-center justify-center shrink-0 transition">
                     <svg className="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
                       <path strokeLinecap="round" strokeLinejoin="round" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
                     </svg>
                   </div>
                   <div className="min-w-0">
                     <p className="text-[11px] font-semibold text-blue-100 leading-none">Wallet Balance</p>
-                    <p className="text-xl font-black tracking-tight mt-1 tabular-nums">₹{walletBalance}</p>
+                    <p className="text-xl font-black tracking-tight mt-1 tabular-nums flex items-center gap-1">
+                      ₹{walletBalance}
+                      <span className="text-sm text-blue-200 group-hover:translate-x-0.5 transition-transform">›</span>
+                    </p>
                   </div>
-                </div>
+                </button>
 
                 <div className="w-px h-10 bg-white/20 shrink-0" />
 
@@ -10886,6 +11114,112 @@ function AccountView({
                   <span className="font-black text-slate-900 shrink-0">₹{item.price * item.quantity}</span>
                 </div>
               ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ZIPPY WALLET MODAL */}
+      {showWalletModal && (
+        <div
+          onClick={() => setShowWalletModal(false)}
+          className="fixed inset-0 z-[200] bg-slate-950/55 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full sm:max-w-md max-h-[85dvh] bg-white rounded-t-[2rem] sm:rounded-3xl shadow-2xl flex flex-col overflow-hidden"
+          >
+            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between shrink-0">
+              <div>
+                <h3 className="text-base font-black text-slate-900">Zippy Wallet</h3>
+                <p className="text-xs font-bold text-[#0b5cff]">Available Balance: ₹{walletBalance}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowWalletModal(false)}
+                className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold flex items-center justify-center cursor-pointer"
+              >
+                ×
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto overscroll-contain p-5 space-y-4">
+              <div className="rounded-2xl bg-[#f4f7ff] border border-blue-100 p-4 space-y-3">
+                <p className="text-xs font-extrabold text-slate-800">Add Money to Wallet</p>
+                <div className="grid grid-cols-4 gap-2">
+                  {['100', '200', '500', '1000'].map((val) => (
+                    <button
+                      key={val}
+                      type="button"
+                      onClick={() => setTopupAmount(val)}
+                      className={`py-2 rounded-xl text-xs font-extrabold border transition cursor-pointer ${
+                        topupAmount === val
+                          ? 'bg-[#0b5cff] text-white border-[#0b5cff]'
+                          : 'bg-white text-slate-700 border-slate-200 hover:border-blue-200'
+                      }`}
+                    >
+                      +₹{val}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex gap-2">
+                  <input
+                    type="number"
+                    min="10"
+                    value={topupAmount}
+                    onChange={(e) => setTopupAmount(e.target.value)}
+                    placeholder="Enter amount"
+                    className="flex-1 h-10 rounded-xl bg-white border border-slate-200 px-3 text-xs font-bold text-slate-900 outline-none focus:border-[#0b5cff]"
+                  />
+                  <button
+                    type="button"
+                    disabled={addingMoney}
+                    onClick={handleAddMoneyToWallet}
+                    className="px-4 h-10 rounded-xl bg-[#0b5cff] hover:bg-blue-700 text-white text-xs font-extrabold cursor-pointer disabled:opacity-60 transition"
+                  >
+                    {addingMoney ? 'Opening...' : 'Add Money'}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400 mb-2">
+                  Recent Transactions
+                </p>
+                {walletTransactions.length === 0 ? (
+                  <p className="text-xs font-medium text-slate-500 text-center py-6 bg-slate-50 rounded-2xl">
+                    No wallet transactions yet.
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {walletTransactions.map((tx, idx) => (
+                      <div
+                        key={tx._id || idx}
+                        className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-100"
+                      >
+                        <div>
+                          <p className="text-xs font-extrabold text-slate-900">{tx.title}</p>
+                          <p className="text-[10px] font-semibold text-slate-400">
+                            {new Date(tx.createdAt).toLocaleDateString('en-IN', {
+                              day: 'numeric',
+                              month: 'short',
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            })}
+                          </p>
+                        </div>
+                        <span
+                          className={`text-xs font-black tabular-nums ${
+                            tx.type === 'CREDIT' ? 'text-emerald-600' : 'text-rose-600'
+                          }`}
+                        >
+                          {tx.type === 'CREDIT' ? '+' : '-'}₹{tx.amount}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         </div>
