@@ -7453,7 +7453,7 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
       <div className="hidden md:block flex-1 h-full cursor-pointer" onClick={closeCart} />
 
       {/* FULL-SCREEN ON MOBILE, FLOATING ROUNDED PANEL ON LAPTOP */}
-      <div className="animate-zippy-drawer isolate w-full md:w-[448px] h-[100dvh] md:h-[calc(100dvh-1.5rem)] md:my-3 md:mr-3 rounded-none md:rounded-[1.75rem] bg-[#f4f7ff] md:border md:border-white/80 md:ring-1 md:ring-slate-900/5 shadow-[-16px_0_48px_rgba(15,23,42,0.20)] flex flex-col relative z-10 overflow-clip font-sans">
+      <div className="isolate w-full md:w-[448px] h-[100dvh] md:h-[calc(100dvh-1.5rem)] md:my-3 md:mr-3 rounded-none md:rounded-[1.75rem] bg-[#f4f7ff] md:border md:border-white/80 md:ring-1 md:ring-slate-900/5 shadow-[-16px_0_48px_rgba(15,23,42,0.20)] flex flex-col relative z-10 overflow-clip font-sans">
 
         {/* 1. CART HEADER: My Cart, Item Count & Clear All */}
         <div className="bg-white md:rounded-t-[1.75rem] px-4 py-3.5 flex items-center justify-between border-b border-slate-200/75 shrink-0">
@@ -7505,7 +7505,7 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
         {/* SCROLLABLE BODY */}
         <div className="flex-1 overflow-y-auto overscroll-contain hide-scroll md:rounded-b-[1.75rem] px-3.5 pt-3.5 pb-44 md:pb-32">
           {cart.length === 0 ? (
-            <div className="flex flex-col items-center justify-center h-full text-center px-6">
+            <div className="flex flex-col items-center justify-center h-full text-center px-6 animate-fade-in-up">
               <div className="w-20 h-20 bg-white rounded-3xl flex items-center justify-center mb-4 border border-slate-200/80 text-slate-400 shadow-2xs">
                 <svg className="w-9 h-9" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.6}>
                   <path strokeLinecap="round" strokeLinejoin="round" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
