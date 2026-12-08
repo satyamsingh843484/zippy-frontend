@@ -3901,10 +3901,19 @@ const filteredProducts = activeTheme === 'All'
         </div>
 
         {isOutOfStock && (
-          <span className="absolute top-2 left-2 z-10 px-2 py-0.5 rounded-md bg-rose-600 text-white text-[9px] font-black uppercase tracking-wider shadow-xs">
-            Out of Stock
-          </span>
-        )}
+  <div className="absolute inset-0 z-10 rounded-t-2xl overflow-hidden flex items-center justify-center pointer-events-none bg-white/15 backdrop-blur-[1px]">
+    <div className="-rotate-12 border-2 border-rose-600/95 rounded-md p-0.5 bg-white/85 shadow-[0_8px_20px_rgba(225,29,72,0.18)]">
+      <div className="border border-dashed border-rose-500/90 rounded-[3px] px-2.5 py-1 text-center">
+        <span className="block text-rose-600 font-black text-[10px] sm:text-xs tracking-[0.16em] uppercase leading-none whitespace-nowrap">
+          OUT OF STOCK
+        </span>
+        <span className="block text-[7px] font-extrabold text-rose-500 tracking-[0.18em] uppercase mt-0.5 whitespace-nowrap">
+          RESTOCKING SOON
+        </span>
+      </div>
+    </div>
+  </div>
+)}
 
         <button
           type="button"
