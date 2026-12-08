@@ -1925,6 +1925,10 @@ export default function App() {
   toggleWishlist={toggleWishlist}
   getProductRating={getProductRating}
   syncProductRating={syncProductRating}
+  location={location}
+  setIsChangingLocation={setIsChangingLocation}
+  selectedAddress={selectedAddress}
+  onOpenAddressModal={() => setIsAddressModalOpen(true)}
 />
         )}
 
@@ -4791,11 +4795,29 @@ function HelpView({ setView }) {
 /* =========================================
    PRODUCT DETAIL — PREMIUM EDITION
 ========================================= */
-function ProductDetailView({ product, addToCart, cart, removeFromCart, setView, onOpenCart, wishlist = [], toggleWishlist, getProductRating, syncProductRating }) {
+function ProductDetailView({
+  product,
+  addToCart,
+  cart = [],
+  removeFromCart,
+  setView,
+  onOpenCart,
+  wishlist = [],
+  toggleWishlist,
+  getProductRating,
+  syncProductRating,
+  location,
+  setIsChangingLocation,
+  addresses,
+  selectedAddress,
+  onSelectAddress,
+  onOpenAddressModal,
+}) {
   const productId = product ? (product._id || product.id) : 'none';
   const reviewsKey = `zippy_reviews_${productId}`;
   const qaKey = `zippy_qa_${productId}`;
   const recentlyViewedKey = 'zippy_recently_viewed';
+  const notifyKey = 'zippy_notify_products';
 
   const DEFAULT_QA = [
     { id: 'qa-1', question: 'Is this product freshly stocked with a long expiry date?', answer: 'Yes, all items are sourced daily from verified Zippy partner hubs and checked for freshness before dispatch.', by: 'Zippy Quality Team' },
@@ -4816,6 +4838,32 @@ function ProductDetailView({ product, addToCart, cart, removeFromCart, setView, 
     }
   })();
 
+  const readSavedAddresses = () => {
+    if (Array.isArray(addresses) && addresses.length > 0) return addresses;
+    const keys = ['zippy_addresses', 'savedAddresses', 'zippy_saved_addresses'];
+    for (const k of keys) {
+      try {
+        const parsed = JSON.parse(localStorage.getItem(k) || 'null');
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      } catch {}
+    }
+    try {
+      const u = JSON.parse(localStorage.getItem('zippy_user') || '{}');
+      if (Array.isArray(u?.addresses) && u.addresses.length > 0) return u.addresses;
+    } catch {}
+    return [];
+  };
+
+  const readInitialSelectedAddress = () => {
+    if (selectedAddress) return selectedAddress;
+    try {
+      const saved = JSON.parse(localStorage.getItem('zippy_selected_address') || 'null');
+      if (saved) return saved;
+    } catch {}
+    const list = readSavedAddresses();
+    return list[0] || null;
+  };
+
   const [allProducts, setAllProducts] = useState([]);
   const [buyTogetherItems, setBuyTogetherItems] = useState([]);
   const [suggestedProducts, setSuggestedProducts] = useState([]);
@@ -4833,8 +4881,32 @@ function ProductDetailView({ product, addToCart, cart, removeFromCart, setView, 
   const [newQuestion, setNewQuestion] = useState('');
   const [pincode, setPincode] = useState('');
   const [pincodeStatus, setPincodeStatus] = useState(null);
+  const [savedAddressList, setSavedAddressList] = useState(readSavedAddresses);
+  const [activeAddress, setActiveAddress] = useState(readInitialSelectedAddress);
+  const [showLocationPicker, setShowLocationPicker] = useState(false);
+  const [activeImageIndex, setActiveImageIndex] = useState(0);
+  const [isNotified, setIsNotified] = useState(false);
   const [isZoomOpen, setIsZoomOpen] = useState(false);
   const [toast, setToast] = useState(null);
+  useEffect(() => {
+    if (!isZoomOpen) return;
+
+    const prevBodyOverflow = document.body.style.overflow;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    document.body.style.overflow = 'hidden';
+    document.documentElement.style.overflow = 'hidden';
+
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') setIsZoomOpen(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      document.body.style.overflow = prevBodyOverflow;
+      document.documentElement.style.overflow = prevHtmlOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isZoomOpen]);
 
   const shuffleArray = (arr) => {
     const copy = [...arr];
@@ -4844,6 +4916,18 @@ function ProductDetailView({ product, addToCart, cart, removeFromCart, setView, 
     }
     return copy;
   };
+
+  useEffect(() => {
+    if (Array.isArray(addresses) && addresses.length > 0) {
+      setSavedAddressList(addresses);
+    }
+  }, [addresses]);
+
+  useEffect(() => {
+    if (selectedAddress) {
+      setActiveAddress(selectedAddress);
+    }
+  }, [selectedAddress]);
 
   useEffect(() => {
     let active = true;
@@ -4864,7 +4948,9 @@ function ProductDetailView({ product, addToCart, cart, removeFromCart, setView, 
   useEffect(() => {
     if (!productId || productId === 'none') return;
     const others = allProducts.filter(p => (p._id || p.id) !== productId);
-    const shuffledForBundle = shuffleArray(others);
+    const inStockOthers = others.filter(p => p.inStock !== false);
+    const bundleSource = inStockOthers.length >= 3 ? inStockOthers : others;
+    const shuffledForBundle = shuffleArray(bundleSource);
     const bundleSlice = shuffledForBundle.slice(0, 3);
     const bundleIds = new Set(bundleSlice.map(p => p._id || p.id));
     const remaining = others.filter(p => !bundleIds.has(p._id || p.id));
@@ -4877,14 +4963,17 @@ function ProductDetailView({ product, addToCart, cart, removeFromCart, setView, 
 
   useEffect(() => {
     if (!product) return;
+    setActiveImageIndex(0);
     try {
-
       const savedRecent = JSON.parse(localStorage.getItem(recentlyViewedKey) || '[]');
       const filtered = savedRecent.filter(id => id !== productId);
       localStorage.setItem(recentlyViewedKey, JSON.stringify([productId, ...filtered].slice(0, 6)));
 
       const savedQa = JSON.parse(localStorage.getItem(qaKey) || 'null');
       setQaList(Array.isArray(savedQa) && savedQa.length > 0 ? savedQa : DEFAULT_QA);
+
+      const notifiedIds = JSON.parse(localStorage.getItem(notifyKey) || '[]');
+      setIsNotified(Array.isArray(notifiedIds) && notifiedIds.includes(productId));
     } catch {}
   }, [productId]);
 
@@ -4926,16 +5015,42 @@ function ProductDetailView({ product, addToCart, cart, removeFromCart, setView, 
   }, [reviews, loadingReviews, productId]);
 
   if (!product) return null;
+
+  const liveProduct = allProducts.find(p => (p._id || p.id) === productId) || product;
+  const isOutOfStock = liveProduct.inStock === false;
   const isWishlisted = wishlist.includes(productId);
 
   const resolveImg = (path) =>
     path?.startsWith('http') ? path : `${API_URL.replace('/api', '')}/uploads/${path}`;
 
-  const toggleBundleItem = (id) => {
+  const mainImgSrc = resolveImg(liveProduct.imagePath);
+
+  // Ready for backend extra images later (supports product.extraImages or product.images)
+  const rawExtras = Array.isArray(liveProduct.extraImages)
+    ? liveProduct.extraImages
+    : Array.isArray(liveProduct.images)
+    ? liveProduct.images.filter(img => img && img !== liveProduct.imagePath)
+    : [];
+
+  const gallerySlots = [
+    mainImgSrc,
+    rawExtras[0] ? resolveImg(rawExtras[0]) : null,
+    rawExtras[1] ? resolveImg(rawExtras[1]) : null,
+    rawExtras[2] ? resolveImg(rawExtras[2]) : null,
+    rawExtras[3] ? resolveImg(rawExtras[3]) : null,
+  ];
+
+  const activeImgSrc = gallerySlots[activeImageIndex] || mainImgSrc;
+
+  const toggleBundleItem = (item) => {
+    if (item.inStock === false) return;
+    const id = item._id || item.id;
     setBundleSelected(prev => ({ ...prev, [id]: !prev[id] }));
   };
 
-  const selectedBundleItems = buyTogetherItems.filter(item => Boolean(bundleSelected[item._id || item.id]));
+  const selectedBundleItems = buyTogetherItems.filter(
+    item => item.inStock !== false && Boolean(bundleSelected[item._id || item.id])
+  );
   const bundleTotal = selectedBundleItems.reduce((sum, item) => sum + Number(item.price || 0), 0);
 
   const handleAddBundle = () => {
@@ -4948,8 +5063,8 @@ function ProductDetailView({ product, addToCart, cart, removeFromCart, setView, 
   const cartItem = cart.find(item => (item._id || item.id) === productId);
   const currentQty = cartItem ? cartItem.quantity : 0;
 
-  const inrPrice = Number(product.price).toFixed(0);
-  const mrp = (product.price * 1.15).toFixed(0);
+  const inrPrice = Number(liveProduct.price).toFixed(0);
+  const mrp = (Number(liveProduct.price) * 1.15).toFixed(0);
   const savings = Math.max(0, Number(mrp) - Number(inrPrice));
   const discountPct = Number(mrp) > 0 ? Math.round((savings / Number(mrp)) * 100) : 0;
 
@@ -4979,18 +5094,80 @@ function ProductDetailView({ product, addToCart, cart, removeFromCart, setView, 
     setTimeout(() => setToast(null), 2400);
   };
 
+  const formatAddressLine = (addr) => {
+    if (!addr) return '';
+    if (typeof addr === 'string') return addr;
+    return [
+      addr.houseNo,
+      addr.area,
+      addr.landmark ? `Near ${addr.landmark}` : '',
+      addr.city,
+      addr.pincode,
+    ]
+      .filter(Boolean)
+      .join(', ');
+  };
+
+  const displayDeliveryAddress = (() => {
+    const formatted = formatAddressLine(activeAddress);
+    if (formatted) return formatted;
+    if (location) return location;
+    try {
+      const fallbackLoc = localStorage.getItem('zippy_location');
+      if (fallbackLoc) return fallbackLoc;
+    } catch {}
+    if (pincodeStatus?.ok && pincode) return `Pincode ${pincode}`;
+    return 'Select your saved delivery address';
+  })();
+
+  const handleChooseSavedAddress = (addr) => {
+    setActiveAddress(addr);
+    try {
+      localStorage.setItem('zippy_selected_address', JSON.stringify(addr));
+    } catch {}
+    onSelectAddress?.(addr);
+    if (addr?.pincode && /^\d{6}$/.test(String(addr.pincode))) {
+      setPincode(String(addr.pincode));
+      setPincodeStatus({ ok: true, text: `Express 10–14 min delivery available for ${addr.pincode}` });
+    }
+    setShowLocationPicker(false);
+    showToast(`Delivery location updated${addr?.label ? ` (${addr.label})` : ''}`);
+  };
+
   const handleBuyNow = () => {
-  if (currentQty === 0) {
-    addToCart(product);
-  }
-  if (onOpenCart) onOpenCart();
-};
+    if (isOutOfStock) return;
+    if (currentQty === 0) {
+      addToCart(liveProduct);
+    }
+    if (onOpenCart) onOpenCart();
+  };
+
+  const handleNotifyMe = () => {
+    try {
+      const existing = JSON.parse(localStorage.getItem(notifyKey) || '[]');
+      const list = Array.isArray(existing) ? existing : [];
+      if (isNotified) {
+        const next = list.filter(id => id !== productId);
+        localStorage.setItem(notifyKey, JSON.stringify(next));
+        setIsNotified(false);
+        showToast('Restock alert removed');
+      } else {
+        const next = [...new Set([...list, productId])];
+        localStorage.setItem(notifyKey, JSON.stringify(next));
+        setIsNotified(true);
+        showToast("We'll notify you as soon as this item is back!");
+      }
+    } catch {
+      setIsNotified(prev => !prev);
+      showToast(isNotified ? 'Restock alert removed' : "We'll notify you when it's back!");
+    }
+  };
 
   const handleShare = async () => {
-    const shareText = `Check out ${product.title} at ₹${inrPrice} on Zippy!`;
+    const shareText = `Check out ${liveProduct.title} at ₹${inrPrice} on Zippy!`;
     if (navigator.share) {
       try {
-        await navigator.share({ title: product.title, text: shareText, url: window.location.href });
+        await navigator.share({ title: liveProduct.title, text: shareText, url: window.location.href });
         return;
       } catch {}
     }
@@ -5006,7 +5183,8 @@ function ProductDetailView({ product, addToCart, cart, removeFromCart, setView, 
   };
 
   const handleQuickAdd = (count) => {
-    for (let i = 0; i < count; i++) addToCart(product);
+    if (isOutOfStock) return;
+    for (let i = 0; i < count; i++) addToCart(liveProduct);
     showToast(`Added ${count} unit${count > 1 ? 's' : ''} to cart`);
   };
 
@@ -5104,12 +5282,10 @@ function ProductDetailView({ product, addToCart, cart, removeFromCart, setView, 
     </svg>
   );
 
-  const imgSrc = resolveImg(product.imagePath);
-
   return (
-    <div className="min-h-screen bg-[#f5f7fb] pb-10 md:pb-14 relative z-0 selection:bg-blue-100 selection:text-blue-900">
+    <div className="min-h-screen bg-[#f5f7fb] pb-12 md:pb-14 relative selection:bg-blue-100 selection:text-blue-900">
       {toast && (
-        <div className="fixed top-5 left-1/2 -translate-x-1/2 z-[130] px-4 py-2.5 rounded-xl shadow-[0_16px_40px_rgba(17,24,39,0.16)] text-xs font-semibold flex items-center gap-2 border border-gray-200 text-gray-900 bg-white whitespace-nowrap">
+        <div className="fixed top-5 left-1/2 -translate-x-1/2 z-[130] px-4 py-2.5 rounded-full shadow-[0_16px_40px_rgba(17,24,39,0.16)] text-xs font-semibold flex items-center gap-2 border border-gray-200 text-gray-900 bg-white whitespace-nowrap">
           <span className="w-5 h-5 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center shrink-0">
             <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
@@ -5120,64 +5296,102 @@ function ProductDetailView({ product, addToCart, cart, removeFromCart, setView, 
       )}
 
       {isZoomOpen && (
-        <div onClick={() => setIsZoomOpen(false)} className="fixed inset-0 z-[140] bg-gray-950/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div onClick={(e) => e.stopPropagation()} className="bg-white rounded-3xl max-w-xl w-full p-6 relative shadow-2xl">
-            <button onClick={() => setIsZoomOpen(false)} className="absolute top-4 right-4 w-9 h-9 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-700 flex items-center justify-center cursor-pointer transition">
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+        <div
+          onClick={() => setIsZoomOpen(false)}
+          className="fixed inset-0 z-[9999] bg-gray-950/80 backdrop-blur-sm flex items-center justify-center p-4 overscroll-none touch-none"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-3xl max-w-xl w-full p-5 sm:p-6 pt-14 relative shadow-2xl"
+          >
+            <button
+              type="button"
+              aria-label="Close zoom"
+              onClick={(e) => {
+                e.stopPropagation();
+                setIsZoomOpen(false);
+              }}
+              className="absolute top-3.5 right-3.5 z-30 w-10 h-10 rounded-full bg-gray-100 hover:bg-gray-200 active:scale-95 text-gray-800 flex items-center justify-center cursor-pointer transition shadow-xs"
+            >
+              <svg className="w-4 h-4 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
               </svg>
             </button>
-            <div className="h-[320px] sm:h-[420px] flex items-center justify-center">
-              <img src={imgSrc} alt={product.title} className="max-h-full max-w-full object-contain" onError={(e) => (e.target.src = 'https://via.placeholder.com/400')} />
+
+            <div className="relative z-10 h-[300px] sm:h-[400px] flex items-center justify-center overflow-hidden">
+              <img
+                src={activeImgSrc}
+                alt={liveProduct.title}
+                className={`max-h-full max-w-full object-contain ${isOutOfStock ? 'grayscale opacity-45' : ''}`}
+                onError={(e) => (e.target.src = 'https://via.placeholder.com/400')}
+              />
+              {isOutOfStock && (
+                <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                  <div className="-rotate-12 border-[3px] border-rose-600 rounded-md p-1 bg-white/85 shadow-lg">
+                    <div className="border border-rose-500/80 px-5 py-1.5 text-center">
+                      <span className="text-rose-600 font-black text-xl tracking-[0.2em] uppercase">
+                        OUT OF STOCK
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
-            <p className="text-center text-xs font-semibold text-gray-500 mt-3">{product.title}</p>
+            <p className="text-center text-xs font-semibold text-gray-500 mt-3">{liveProduct.title}</p>
           </div>
         </div>
       )}
 
       <div className="max-w-6xl mx-auto pt-4 md:pt-6 px-4 sm:px-6 animate-fade-in-up">
+        {/* TOP BAR WITH CONSISTENT ROUND BACK BUTTON */}
         <div className="flex items-center justify-between gap-3 mb-4">
           <div className="flex items-center gap-3 min-w-0">
-            <button onClick={() => setView('home')} className="text-xs font-semibold text-gray-700 hover:text-[#0b5cff] flex items-center gap-1.5 cursor-pointer bg-white px-3.5 py-2 rounded-xl shadow-xs border border-gray-200/90 transition shrink-0">
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+            <button
+              type="button"
+              onClick={() => setView('home')}
+              aria-label="Back"
+              className="w-10 h-10 rounded-full bg-white hover:bg-blue-50 text-gray-800 hover:text-[#0b5cff] border border-gray-200/90 shadow-xs flex items-center justify-center transition cursor-pointer active:scale-95 shrink-0"
+            >
+              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.4}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
               </svg>
-              Back
             </button>
+
             <div className="hidden sm:flex items-center gap-1.5 text-xs font-medium text-gray-400 truncate">
               <span onClick={() => setView('home')} className="hover:text-[#0b5cff] cursor-pointer">Home</span>
               <svg className="w-3.5 h-3.5 text-gray-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
               </svg>
-              <span>{product.category || 'Store'}</span>
+              <span>{liveProduct.category || 'Store'}</span>
               <svg className="w-3.5 h-3.5 text-gray-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
               </svg>
-              <span className="text-gray-700 font-semibold truncate max-w-[260px]">{product.title}</span>
+              <span className="text-gray-700 font-semibold truncate max-w-[260px]">{liveProduct.title}</span>
             </div>
           </div>
 
           <div className="flex items-center gap-2">
             <button
-  type="button"
-  onClick={() => {
-    toggleWishlist(productId);
-    showToast(isWishlisted ? 'Removed from wishlist' : 'Saved to wishlist');
-  }}
-  className={`px-3 h-9 rounded-xl border flex items-center gap-1.5 text-xs font-semibold transition cursor-pointer ${
-    isWishlisted
-      ? 'bg-rose-50 border-rose-200 text-rose-600'
-      : 'bg-white border-gray-200/90 text-gray-700 hover:border-rose-200 hover:text-rose-500'
-  }`}
->
+              type="button"
+              onClick={() => {
+                toggleWishlist(productId);
+                showToast(isWishlisted ? 'Removed from wishlist' : 'Saved to wishlist');
+              }}
+              className={`h-10 px-3 sm:px-3.5 rounded-full border shadow-2xs flex items-center gap-1.5 text-xs font-semibold transition cursor-pointer active:scale-95 ${
+                isWishlisted
+                  ? 'bg-rose-50 border-rose-200 text-rose-600'
+                  : 'bg-white border-gray-200/90 text-gray-700 hover:border-rose-200 hover:text-rose-500'
+              }`}
+            >
               <svg className="w-4 h-4" fill={isWishlisted ? 'currentColor' : 'none'} viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
               </svg>
               <span className="hidden sm:inline">{isWishlisted ? 'Saved' : 'Wishlist'}</span>
             </button>
             <button
+              type="button"
               onClick={handleShare}
-              className="px-3 h-9 rounded-xl bg-white border border-gray-200/90 text-gray-700 hover:border-[#0b5cff] hover:text-[#0b5cff] text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer"
+              className="h-10 px-3 sm:px-3.5 rounded-full bg-white border border-gray-200/90 shadow-2xs text-gray-700 hover:border-[#0b5cff] hover:text-[#0b5cff] text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer active:scale-95"
             >
               <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" />
@@ -5188,42 +5402,116 @@ function ProductDetailView({ product, addToCart, cart, removeFromCart, setView, 
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+          {/* LEFT COLUMN: FULL-SIZE PRODUCT IMAGE + 4 VERY SMALL EXTRA VIEWERS + 3 TRUST CARDS */}
           <div className="lg:col-span-5 flex flex-col justify-between gap-3">
-            <div
-              onClick={() => setIsZoomOpen(true)}
-              className="relative bg-white rounded-3xl border border-gray-200/80 shadow-xs p-5 sm:p-7 flex items-center justify-center w-full flex-1 min-h-[290px] sm:min-h-[360px] max-h-[430px] overflow-hidden cursor-zoom-in group"
-            >
-              <div className="absolute top-3.5 left-3.5 flex items-center gap-1.5 z-10">
-                {discountPct > 0 && (
-                  <span className="bg-[#0b5cff] text-white text-[11px] font-bold px-2.5 py-1 rounded-lg shadow-xs">
-                    {discountPct}% OFF
-                  </span>
-                )}
-                <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold px-2.5 py-1 rounded-lg flex items-center gap-1">
-                  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
-                  </svg>
-                  10 MINS
+            <div className="flex flex-col flex-1 gap-2.5">
+              {/* MAIN IMAGE BOX — FULL ORIGINAL PRODUCT SIZE PRESERVED */}
+              <div
+                onClick={() => setIsZoomOpen(true)}
+                className="relative bg-white rounded-3xl border border-gray-200/80 shadow-xs p-5 sm:p-7 flex items-center justify-center w-full flex-1 min-h-[290px] sm:min-h-[360px] max-h-[430px] overflow-hidden cursor-zoom-in group"
+              >
+                <div className="absolute top-3.5 left-3.5 flex items-center gap-1.5 z-10">
+                  {!isOutOfStock && discountPct > 0 && (
+                    <span className="bg-[#0b5cff] text-white text-[11px] font-bold px-2.5 py-1 rounded-lg shadow-xs">
+                      {discountPct}% OFF
+                    </span>
+                  )}
+                  {!isOutOfStock && (
+                    <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold px-2.5 py-1 rounded-lg flex items-center gap-1">
+                      <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+                      </svg>
+                      10 MINS
+                    </span>
+                  )}
+                </div>
+
+                {/* IMAGE INDEX COUNTER */}
+                <span className="absolute bottom-3.5 left-3.5 z-20 text-[10px] font-bold text-gray-500 bg-gray-100/95 px-2 py-1 rounded-lg">
+                  {activeImageIndex + 1}/5
                 </span>
+
+                <span className="absolute bottom-3.5 right-3.5 z-20 text-[11px] font-semibold text-gray-600 bg-gray-100/95 px-2.5 py-1.5 rounded-lg flex items-center gap-1.5 group-hover:bg-gray-900 group-hover:text-white transition">
+                  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0zM10 7v6m3-3H7" />
+                  </svg>
+                  Zoom
+                </span>
+
+                <img
+                  src={activeImgSrc}
+                  alt={liveProduct.title}
+                  className={`max-h-full max-w-full object-contain rounded-xl transition-transform duration-500 ${
+                    isOutOfStock ? 'grayscale opacity-45' : 'group-hover:scale-105'
+                  }`}
+                  onError={(e) => (e.target.src = 'https://via.placeholder.com/400')}
+                />
+
+                {/* TILTED RUBBER STAMP FOR OUT OF STOCK (NOT A PILL) */}
+                {isOutOfStock && (
+                  <div className="absolute inset-0 z-20 flex items-center justify-center pointer-events-none bg-white/15 backdrop-blur-[1px]">
+                    <div className="-rotate-12 border-[3px] border-rose-600/95 rounded-md p-1 bg-white/85 shadow-[0_12px_30px_rgba(225,29,72,0.18)]">
+                      <div className="border border-dashed border-rose-500/90 rounded-[3px] px-4 py-1.5 text-center">
+                        <span className="block text-rose-600 font-black text-lg sm:text-xl tracking-[0.2em] uppercase leading-none">
+                          OUT OF STOCK
+                        </span>
+                        <span className="block text-[9px] font-extrabold text-rose-500 tracking-[0.22em] uppercase mt-1">
+                          RESTOCKING SOON
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
 
-              <span className="absolute bottom-3.5 right-3.5 text-[11px] font-semibold text-gray-600 bg-gray-100/95 px-2.5 py-1.5 rounded-lg flex items-center gap-1.5 group-hover:bg-gray-900 group-hover:text-white transition">
-                <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0zM10 7v6m3-3H7" />
-                </svg>
-                Zoom
-              </span>
-
-              <img
-                src={imgSrc}
-                alt={product.title}
-                className="max-h-full max-w-full object-contain rounded-xl group-hover:scale-105 transition-transform duration-500"
-                onError={(e) => (e.target.src = 'https://via.placeholder.com/400')}
-              />
+              {/* MAIN + 4 VERY SMALL EXTRA IMAGE VIEWER STRIP (BACKEND READY) */}
+              <div className="flex items-center justify-center gap-2">
+                {gallerySlots.map((slotSrc, idx) => {
+                  const isActive = activeImageIndex === idx;
+                  const hasRealImage = Boolean(slotSrc);
+                  return (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => {
+                        if (hasRealImage) {
+                          setActiveImageIndex(idx);
+                        } else {
+                          showToast(`Extra image ${idx} will show once uploaded`);
+                        }
+                      }}
+                      title={idx === 0 ? 'Main photo' : `Extra photo ${idx}`}
+                      className={`relative w-11 h-11 rounded-xl bg-white border p-1 flex items-center justify-center overflow-hidden transition cursor-pointer shrink-0 ${
+                        isActive
+                          ? 'border-[#0b5cff] ring-2 ring-[#0b5cff]/20 shadow-xs'
+                          : hasRealImage
+                          ? 'border-gray-200 hover:border-blue-300'
+                          : 'border-dashed border-gray-200/90 bg-white/70 hover:border-blue-200'
+                      }`}
+                    >
+                      {hasRealImage ? (
+                        <img
+                          src={slotSrc}
+                          alt={`${liveProduct.title} view ${idx + 1}`}
+                          className={`max-h-full max-w-full object-contain ${isOutOfStock ? 'grayscale opacity-60' : ''}`}
+                          onError={(e) => (e.target.src = 'https://via.placeholder.com/60')}
+                        />
+                      ) : (
+                        <div className="flex flex-col items-center justify-center text-gray-300">
+                          <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                          </svg>
+                          <span className="text-[8px] font-bold leading-none mt-0.5">+{idx}</span>
+                        </div>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             <div className="grid grid-cols-3 gap-2.5">
-              <div className="bg-white rounded-2xl border border-gray-200/80 p-3 flex flex-col items-center text-center">
+              <div className="bg-white rounded-2xl border border-gray-200/80 p-3 flex flex-col items-center text-center shadow-2xs">
                 <div className="w-8 h-8 rounded-xl bg-blue-50 text-[#0b5cff] flex items-center justify-center mb-1.5">
                   <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
                     <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
@@ -5232,7 +5520,7 @@ function ProductDetailView({ product, addToCart, cart, removeFromCart, setView, 
                 <p className="text-xs font-bold text-gray-900">10-Min Drop</p>
                 <p className="text-[11px] text-gray-500">Express hub</p>
               </div>
-              <div className="bg-white rounded-2xl border border-gray-200/80 p-3 flex flex-col items-center text-center">
+              <div className="bg-white rounded-2xl border border-gray-200/80 p-3 flex flex-col items-center text-center shadow-2xs">
                 <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center mb-1.5">
                   <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
                     <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
@@ -5241,7 +5529,7 @@ function ProductDetailView({ product, addToCart, cart, removeFromCart, setView, 
                 <p className="text-xs font-bold text-gray-900">100% Genuine</p>
                 <p className="text-[11px] text-gray-500">Sealed pack</p>
               </div>
-              <div className="bg-white rounded-2xl border border-gray-200/80 p-3 flex flex-col items-center text-center">
+              <div className="bg-white rounded-2xl border border-gray-200/80 p-3 flex flex-col items-center text-center shadow-2xs">
                 <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center mb-1.5">
                   <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
                     <path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
@@ -5253,49 +5541,53 @@ function ProductDetailView({ product, addToCart, cart, removeFromCart, setView, 
             </div>
           </div>
 
+          {/* RIGHT COLUMN: PRODUCT DETAILS, BUY / NOTIFY ACTIONS & SAVED LOCATION SELECTOR */}
           <div className="lg:col-span-7 bg-white rounded-3xl border border-gray-200/80 shadow-xs p-5 sm:p-7 flex flex-col justify-between">
             <div>
               <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-  <span className="text-[11px] font-bold uppercase tracking-wider text-[#0b5cff] bg-blue-50 border border-blue-100 px-2.5 py-1 rounded-lg">
-    {product.category || 'Zippy Essentials'}
-  </span>
-  <a
-    href="#zippy-reviews-section"
-    onClick={() => setShowReviewForm(true)}
-    className="flex items-center gap-2 bg-amber-50/80 hover:bg-amber-100/80 border border-amber-200/80 px-3 py-1 rounded-xl transition cursor-pointer"
-  >
-    <div className="flex items-center gap-0.5">
-      {[1, 2, 3, 4, 5].map((star) => (
-        <span key={star}>
-          {renderStarSvg(star <= Math.round(Number(avgRating)), 'w-3.5 h-3.5')}
-        </span>
-      ))}
-    </div>
-    <span className="text-xs font-bold text-gray-800">
-      {totalReviews > 0 ? avgRating : 'New'}
-    </span>
-    <span className="text-xs font-semibold text-gray-500">
-      ({totalReviews} {totalReviews === 1 ? 'rating' : 'ratings'})
-    </span>
-  </a>
-</div>
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[#0b5cff] bg-blue-50 border border-blue-100 px-2.5 py-1 rounded-lg">
+                  {liveProduct.category || 'Zippy Essentials'}
+                </span>
+                <a
+                  href="#zippy-reviews-section"
+                  onClick={() => setShowReviewForm(true)}
+                  className="flex items-center gap-2 bg-amber-50/80 hover:bg-amber-100/80 border border-amber-200/80 px-3 py-1 rounded-xl transition cursor-pointer"
+                >
+                  <div className="flex items-center gap-0.5">
+                    {[1, 2, 3, 4, 5].map((star) => (
+                      <span key={star}>
+                        {renderStarSvg(star <= Math.round(Number(avgRating)), 'w-3.5 h-3.5')}
+                      </span>
+                    ))}
+                  </div>
+                  <span className="text-xs font-bold text-gray-800">
+                    {totalReviews > 0 ? avgRating : 'New'}
+                  </span>
+                  <span className="text-xs font-semibold text-gray-500">
+                    ({totalReviews} {totalReviews === 1 ? 'rating' : 'ratings'})
+                  </span>
+                </a>
+              </div>
 
-              <h1 className="text-2xl sm:text-3xl font-extrabold text-gray-900 leading-tight tracking-tight">
-                {product.title}
+              {/* COMPACT, CLEAN PRODUCT NAME */}
+              <h1 className="text-lg sm:text-xl font-extrabold text-gray-900 leading-snug tracking-tight">
+                {liveProduct.title}
               </h1>
-              <p className="text-gray-500 font-medium text-xs sm:text-sm mt-1">
-                1 Unit / Pack · Verified Zippy Partner Store
+              <p className="text-gray-500 font-medium text-xs mt-1">
+                {liveProduct.weight || liveProduct.unit || '1 Unit / Pack'} · Verified Zippy Partner Store
               </p>
 
               <div className="mt-4 pt-4 border-t border-gray-100 flex flex-wrap items-end justify-between gap-3">
                 <div>
                   <div className="flex items-baseline gap-2.5">
-                    <span className="text-gray-900 font-extrabold text-3xl">₹{inrPrice}</span>
+                    <span className={`font-extrabold text-3xl ${isOutOfStock ? 'text-gray-400' : 'text-gray-900'}`}>
+                      ₹{inrPrice}
+                    </span>
                     <span className="text-sm text-gray-400 font-semibold line-through">MRP ₹{mrp}</span>
                   </div>
                   <p className="text-[11px] text-gray-400 font-medium mt-0.5">Inclusive of all taxes</p>
                 </div>
-                {savings > 0 && (
+                {!isOutOfStock && savings > 0 && (
                   <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold px-3 py-1.5 rounded-xl">
                     You Save ₹{savings} ({discountPct}%)
                   </span>
@@ -5333,99 +5625,292 @@ function ProductDetailView({ product, addToCart, cart, removeFromCart, setView, 
                 </div>
               </div>
 
-              <div className="mt-4 grid grid-cols-3 gap-2.5">
-                {[1, 2, 3].map(n => (
-                  <button
-                    key={n}
-                    onClick={() => handleQuickAdd(n)}
-                    className="py-2.5 px-3 rounded-xl bg-gray-50 hover:bg-blue-50 border border-gray-200 hover:border-[#0b5cff] text-left transition cursor-pointer group"
-                  >
-                    <span className="text-xs font-bold text-gray-900 group-hover:text-[#0b5cff] block">
-                      Add {n} Unit{n > 1 ? 's' : ''}
-                    </span>
-                    <span className="text-[11px] font-semibold text-gray-500">₹{(Number(inrPrice) * n).toFixed(0)}</span>
-                  </button>
-                ))}
-              </div>
+              {isOutOfStock ? (
+                <div className="mt-4 rounded-2xl bg-rose-50/90 border border-rose-200/80 px-4 py-3 flex items-center gap-3">
+                  <span className="w-8 h-8 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+                    <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.3}>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-xs font-extrabold text-rose-700">Currently Out of Stock</p>
+                    <p className="text-[11px] font-medium text-rose-600/85">
+                      Sold out at your nearest Zippy dark store. Turn on restock alert below.
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <div className="mt-4 grid grid-cols-3 gap-2.5">
+                  {[1, 2, 3].map(n => (
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() => handleQuickAdd(n)}
+                      className="py-2.5 px-3 rounded-xl bg-gray-50 hover:bg-blue-50 border border-gray-200 hover:border-[#0b5cff] text-left transition cursor-pointer group"
+                    >
+                      <span className="text-xs font-bold text-gray-900 group-hover:text-[#0b5cff] block">
+                        Add {n} Unit{n > 1 ? 's' : ''}
+                      </span>
+                      <span className="text-[11px] font-semibold text-gray-500">₹{(Number(inrPrice) * n).toFixed(0)}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className="mt-5 space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {currentQty === 0 ? (
+              {isOutOfStock ? (
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
                   <button
-                    onClick={() => addToCart(product)}
-                    className="w-full py-3.5 px-4 rounded-xl font-bold text-sm bg-blue-50 hover:bg-blue-100 text-[#0b5cff] border border-blue-200 transition cursor-pointer flex items-center justify-center gap-2"
+                    type="button"
+                    onClick={handleNotifyMe}
+                    className={`sm:col-span-8 w-full py-3.5 px-4 rounded-xl font-bold text-sm transition cursor-pointer flex items-center justify-center gap-2 shadow-sm active:scale-[0.99] ${
+                      isNotified
+                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-300'
+                        : 'bg-[#0b5cff] hover:bg-blue-700 text-white shadow-blue-500/20'
+                    }`}
+                  >
+                    {isNotified ? (
+                      <>
+                        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.6}>
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                        </svg>
+                        Notified · Alert Enabled
+                      </>
+                    ) : (
+                      <>
+                        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+                        </svg>
+                        Notify Me When Available
+                      </>
+                    )}
+                  </button>
+
+                  <a
+                    href="#zippy-suggested-section"
+                    className="sm:col-span-4 w-full py-3.5 px-4 rounded-xl font-bold text-xs bg-blue-50 hover:bg-blue-100 text-[#0b5cff] border border-blue-200 transition flex items-center justify-center gap-1.5"
+                  >
+                    Similar Items ↓
+                  </a>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {currentQty === 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => addToCart(liveProduct)}
+                      className="w-full py-3.5 px-4 rounded-xl font-bold text-sm bg-blue-50 hover:bg-blue-100 text-[#0b5cff] border border-blue-200 transition cursor-pointer flex items-center justify-center gap-2"
+                    >
+                      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" />
+                      </svg>
+                      Add to Cart
+                    </button>
+                  ) : (
+                    <div className="w-full flex items-center justify-between px-4 py-2 rounded-xl bg-blue-50 border border-blue-200 text-[#0b5cff]">
+                      <button type="button" onClick={() => removeFromCart(productId)} className="w-8 h-8 rounded-lg bg-white hover:bg-blue-100 flex items-center justify-center shadow-xs cursor-pointer transition">
+                        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M20 12H4" />
+                        </svg>
+                      </button>
+                      <div className="text-center">
+                        <span className="text-sm font-extrabold block leading-none">{currentQty} in cart</span>
+                        <span className="text-[10px] font-semibold text-blue-600/80">₹{(Number(inrPrice) * currentQty).toFixed(0)}</span>
+                      </div>
+                      <button type="button" onClick={() => addToCart(liveProduct)} className="w-8 h-8 rounded-lg bg-white hover:bg-blue-100 flex items-center justify-center shadow-xs cursor-pointer transition">
+                        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
+                        </svg>
+                      </button>
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={handleBuyNow}
+                    className="w-full py-3.5 px-4 rounded-xl font-bold text-sm bg-[#0b5cff] hover:bg-blue-700 text-white shadow-md shadow-blue-500/20 transition cursor-pointer flex items-center justify-center gap-2"
                   >
                     <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" />
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
                     </svg>
-                    Add to Cart
-                  </button>
-                ) : (
-                  <div className="w-full flex items-center justify-between px-4 py-2 rounded-xl bg-blue-50 border border-blue-200 text-[#0b5cff]">
-                    <button onClick={() => removeFromCart(productId)} className="w-8 h-8 rounded-lg bg-white hover:bg-blue-100 flex items-center justify-center shadow-xs cursor-pointer transition">
-                      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M20 12H4" />
-                      </svg>
-                    </button>
-                    <div className="text-center">
-                      <span className="text-sm font-extrabold block leading-none">{currentQty} in cart</span>
-                      <span className="text-[10px] font-semibold text-blue-600/80">₹{(Number(inrPrice) * currentQty).toFixed(0)}</span>
-                    </div>
-                    <button onClick={() => addToCart(product)} className="w-8 h-8 rounded-lg bg-white hover:bg-blue-100 flex items-center justify-center shadow-xs cursor-pointer transition">
-                      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
-                      </svg>
-                    </button>
-                  </div>
-                )}
-
-                <button
-                  onClick={handleBuyNow}
-                  className="w-full py-3.5 px-4 rounded-xl font-bold text-sm bg-[#0b5cff] hover:bg-blue-700 text-white shadow-md shadow-blue-500/20 transition cursor-pointer flex items-center justify-center gap-2"
-                >
-                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
-                  </svg>
-                  Buy Now — ₹{inrPrice}
-                </button>
-              </div>
-
-              <form onSubmit={handleCheckPincode} className="pt-4 border-t border-gray-100">
-                <div className="flex gap-2">
-                  <div className="relative flex-1">
-                    <svg className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
-                    </svg>
-                    <input
-                      type="text"
-                      maxLength={6}
-                      value={pincode}
-                      onChange={(e) => setPincode(e.target.value.replace(/\D/g, ''))}
-                      placeholder="Enter 6-digit delivery pincode"
-                      className="w-full h-10 bg-gray-50 border border-gray-200 pl-9 pr-3.5 rounded-xl text-xs font-semibold text-gray-800 focus:outline-none focus:bg-white focus:border-[#0b5cff]"
-                    />
-                  </div>
-                  <button type="submit" className="px-4 h-10 rounded-xl bg-[#111827] hover:bg-black text-white text-xs font-bold cursor-pointer transition">
-                    Check
+                    Buy Now — ₹{inrPrice}
                   </button>
                 </div>
-                {pincodeStatus && (
-                  <p className={`text-xs font-semibold mt-2 flex items-center gap-1.5 ${pincodeStatus.ok ? 'text-emerald-600' : 'text-rose-600'}`}>
-                    {pincodeStatus.ok ? (
-                      <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+              )}
+
+              {/* DIRECT DELIVERY ADDRESS & SAVED LOCATION SELECTOR + PINCODE CHECK */}
+              <div className="pt-4 border-t border-gray-100 space-y-3">
+                <div className="rounded-2xl bg-[#f8faff] border border-blue-100/90 p-3.5 space-y-2.5">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <div className="w-9 h-9 rounded-xl bg-blue-100/80 text-[#0b5cff] flex items-center justify-center shrink-0">
+                        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                        </svg>
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-[10px] font-extrabold uppercase tracking-wider text-gray-400">
+                            Deliver to
+                          </span>
+                          {activeAddress?.label && (
+                            <span className="text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-[#0b5cff] text-white leading-none">
+                              {activeAddress.label}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs font-bold text-gray-900 truncate mt-0.5">
+                          {displayDeliveryAddress}
+                        </p>
+                        <p className={`text-[11px] font-semibold mt-0.5 flex items-center gap-1.5 ${isOutOfStock ? 'text-rose-600' : 'text-emerald-600'}`}>
+                          <span className={`w-1.5 h-1.5 rounded-full ${isOutOfStock ? 'bg-rose-500' : 'bg-emerald-500'}`}></span>
+                          {isOutOfStock
+                            ? 'Out of stock at this delivery location'
+                            : 'Express 10–14 min delivery available'}
+                        </p>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSavedAddressList(readSavedAddresses());
+                        setShowLocationPicker(prev => !prev);
+                      }}
+                      className="px-3 py-1.5 rounded-xl bg-white hover:bg-[#0b5cff] text-[#0b5cff] hover:text-white border border-blue-200 text-xs font-bold transition cursor-pointer shrink-0 shadow-2xs"
+                    >
+                      {showLocationPicker ? 'Close' : 'Change'}
+                    </button>
+                  </div>
+
+                  {/* EXPANDABLE SAVED LOCATIONS SELECTOR */}
+                  {showLocationPicker && (
+                    <div className="pt-2.5 border-t border-blue-100/80 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[10px] font-extrabold uppercase tracking-wider text-gray-500">
+                          Saved Locations ({savedAddressList.length})
+                        </span>
+                        {(onOpenAddressModal || setIsChangingLocation) && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowLocationPicker(false);
+                              if (onOpenAddressModal) onOpenAddressModal();
+                              else if (setIsChangingLocation) setIsChangingLocation(true);
+                            }}
+                            className="text-[11px] font-bold text-[#0b5cff] hover:underline cursor-pointer"
+                          >
+                            + Add / Manage Addresses
+                          </button>
+                        )}
+                      </div>
+
+                      {savedAddressList.length > 0 ? (
+                        <div className="space-y-1.5 max-h-44 overflow-y-auto pr-0.5">
+                          {savedAddressList.map((addr, idx) => {
+                            const addrId = addr._id || addr.id || idx;
+                            const isSelected =
+                              activeAddress &&
+                              ((activeAddress._id || activeAddress.id) === (addr._id || addr.id) ||
+                                formatAddressLine(activeAddress) === formatAddressLine(addr));
+                            return (
+                              <button
+                                key={addrId}
+                                type="button"
+                                onClick={() => handleChooseSavedAddress(addr)}
+                                className={`w-full text-left p-2.5 rounded-xl border transition cursor-pointer flex items-start justify-between gap-2 ${
+                                  isSelected
+                                    ? 'bg-blue-50/80 border-[#0b5cff]'
+                                    : 'bg-white border-gray-200/80 hover:border-blue-300'
+                                }`}
+                              >
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-1.5">
+                                    <span className="text-[10px] font-black uppercase px-1.5 py-0.5 rounded bg-blue-100 text-[#0b5cff]">
+                                      {addr.label || 'Saved'}
+                                    </span>
+                                    {addr.fullName && (
+                                      <span className="text-xs font-bold text-gray-900 truncate">
+                                        {addr.fullName}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <p className="text-[11px] font-medium text-gray-600 line-clamp-1 mt-1">
+                                    {formatAddressLine(addr)}
+                                  </p>
+                                </div>
+                                {isSelected && (
+                                  <span className="text-[10px] font-extrabold text-[#0b5cff] shrink-0 mt-0.5">
+                                    ✓ Selected
+                                  </span>
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <div className="bg-white rounded-xl border border-gray-200/80 p-3 flex items-center justify-between gap-2">
+                          <p className="text-[11px] font-medium text-gray-500">
+                            No saved addresses yet. Check your pincode below or add one in Account.
+                          </p>
+                          {(onOpenAddressModal || setIsChangingLocation) && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setShowLocationPicker(false);
+                                if (onOpenAddressModal) onOpenAddressModal();
+                                else if (setIsChangingLocation) setIsChangingLocation(true);
+                              }}
+                              className="px-2.5 py-1.5 rounded-lg bg-[#0b5cff] text-white text-[11px] font-bold shrink-0 cursor-pointer"
+                            >
+                              Add New
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {/* ORIGINAL PINCODE CHECK FORM */}
+                <form onSubmit={handleCheckPincode}>
+                  <div className="flex gap-2">
+                    <div className="relative flex-1">
+                      <svg className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
                       </svg>
-                    ) : (
-                      <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-                      </svg>
-                    )}
-                    {pincodeStatus.text}
-                  </p>
-                )}
-              </form>
+                      <input
+                        type="text"
+                        maxLength={6}
+                        value={pincode}
+                        onChange={(e) => setPincode(e.target.value.replace(/\D/g, ''))}
+                        placeholder="Enter 6-digit delivery pincode"
+                        className="w-full h-10 bg-gray-50 border border-gray-200 pl-9 pr-3.5 rounded-xl text-xs font-semibold text-gray-800 focus:outline-none focus:bg-white focus:border-[#0b5cff]"
+                      />
+                    </div>
+                    <button type="submit" className="px-4 h-10 rounded-xl bg-[#111827] hover:bg-black text-white text-xs font-bold cursor-pointer transition">
+                      Check
+                    </button>
+                  </div>
+                  {pincodeStatus && (
+                    <p className={`text-xs font-semibold mt-2 flex items-center gap-1.5 ${pincodeStatus.ok ? 'text-emerald-600' : 'text-rose-600'}`}>
+                      {pincodeStatus.ok ? (
+                        <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                        </svg>
+                      ) : (
+                        <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                      )}
+                      {pincodeStatus.text}
+                    </p>
+                  )}
+                </form>
+              </div>
             </div>
           </div>
         </div>
@@ -5449,15 +5934,18 @@ function ProductDetailView({ product, addToCart, cart, removeFromCart, setView, 
                 <div className="space-y-2.5">
                   {buyTogetherItems.map((item) => {
                     const itemId = item._id || item.id;
-                    const checked = Boolean(bundleSelected[itemId]);
+                    const itemOos = item.inStock === false;
+                    const checked = !itemOos && Boolean(bundleSelected[itemId]);
                     return (
                       <div
                         key={itemId}
-                        onClick={() => toggleBundleItem(itemId)}
-                        className={`flex items-center gap-3 p-3 rounded-2xl border transition cursor-pointer ${
-                          checked
-                            ? 'bg-blue-50/50 border-[#0b5cff]'
-                            : 'bg-gray-50/70 border-gray-200/80 hover:border-gray-300'
+                        onClick={() => toggleBundleItem(item)}
+                        className={`flex items-center gap-3 p-3 rounded-2xl border transition ${
+                          itemOos
+                            ? 'bg-gray-50 border-gray-200 opacity-60 cursor-not-allowed'
+                            : checked
+                            ? 'bg-blue-50/50 border-[#0b5cff] cursor-pointer'
+                            : 'bg-gray-50/70 border-gray-200/80 hover:border-gray-300 cursor-pointer'
                         }`}
                       >
                         <div className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 transition ${
@@ -5473,15 +5961,17 @@ function ProductDetailView({ product, addToCart, cart, removeFromCart, setView, 
                           <img
                             src={resolveImg(item.imagePath)}
                             alt={item.title}
-                            className="max-h-full max-w-full object-contain"
+                            className={`max-h-full max-w-full object-contain ${itemOos ? 'grayscale' : ''}`}
                             onError={(e) => (e.target.src = 'https://via.placeholder.com/60')}
                           />
                         </div>
                         <div className="flex-1 min-w-0">
                           <p className="text-sm font-bold text-gray-900 truncate">{item.title}</p>
-                          <p className="text-xs text-gray-500">{item.category || 'Zippy Store'}</p>
+                          <p className="text-xs text-gray-500">
+                            {itemOos ? 'Out of Stock' : item.category || 'Zippy Store'}
+                          </p>
                         </div>
-                        <span className="text-sm font-extrabold text-gray-900 shrink-0">
+                        <span className={`text-sm font-extrabold shrink-0 ${itemOos ? 'text-gray-400' : 'text-gray-900'}`}>
                           ₹{Number(item.price).toFixed(0)}
                         </span>
                       </div>
@@ -5497,6 +5987,7 @@ function ProductDetailView({ product, addToCart, cart, removeFromCart, setView, 
                 <p className="text-lg font-extrabold text-gray-900">₹{bundleTotal.toFixed(0)}</p>
               </div>
               <button
+                type="button"
                 onClick={handleAddBundle}
                 disabled={selectedBundleItems.length === 0}
                 className="px-5 py-2.5 rounded-xl bg-[#111827] hover:bg-black text-white text-xs font-bold transition cursor-pointer disabled:bg-gray-200 disabled:text-gray-400 disabled:cursor-not-allowed flex items-center gap-1.5"
@@ -5522,6 +6013,7 @@ function ProductDetailView({ product, addToCart, cart, removeFromCart, setView, 
               ].map(tab => (
                 <button
                   key={tab.id}
+                  type="button"
                   onClick={() => setActiveInfoTab(tab.id)}
                   className={`py-2 px-2 rounded-xl text-xs font-bold transition cursor-pointer ${
                     activeInfoTab === tab.id ? 'bg-[#111827] text-white' : 'text-gray-600 hover:bg-gray-200/60'
@@ -5536,10 +6028,10 @@ function ProductDetailView({ product, addToCart, cart, removeFromCart, setView, 
               {activeInfoTab === 'specs' && (
                 <div className="grid grid-cols-2 gap-2.5">
                   {[
-                    { k: 'Category', v: product.category || 'General' },
-                    { k: 'Pack Size', v: '1 Unit / Pack' },
+                    { k: 'Category', v: liveProduct.category || 'General' },
+                    { k: 'Pack Size', v: liveProduct.weight || liveProduct.unit || '1 Unit / Pack' },
                     { k: 'Quality Grade', v: 'A+ Verified' },
-                    { k: 'Dispatch Time', v: 'Under 4 Mins' },
+                    { k: 'Dispatch Time', v: isOutOfStock ? 'Restocking' : 'Under 4 Mins' },
                     { k: 'Origin', v: 'Local Hub' },
                     { k: 'Return Window', v: '24 Hours' },
                   ].map((row, idx) => (
@@ -5584,13 +6076,13 @@ function ProductDetailView({ product, addToCart, cart, removeFromCart, setView, 
         </div>
 
         {suggestedProducts.length > 0 && (
-          <div className="mt-5 bg-white rounded-3xl border border-gray-200/80 shadow-xs p-5">
+          <div id="zippy-suggested-section" className="mt-5 bg-white rounded-3xl border border-gray-200/80 shadow-xs p-5">
             <div className="flex items-center justify-between gap-2 mb-4">
               <div>
                 <h3 className="font-bold text-base text-gray-900">Suggested For You</h3>
                 <p className="text-xs text-gray-500">Fresh picks from Zippy Store</p>
               </div>
-              <button onClick={() => setView('home')} className="text-xs font-bold text-[#0b5cff] hover:underline cursor-pointer flex items-center gap-1">
+              <button type="button" onClick={() => setView('home')} className="text-xs font-bold text-[#0b5cff] hover:underline cursor-pointer flex items-center gap-1">
                 View All
                 <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
                   <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
@@ -5601,18 +6093,26 @@ function ProductDetailView({ product, addToCart, cart, removeFromCart, setView, 
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
               {suggestedProducts.map(item => {
                 const sId = item._id || item.id;
+                const sOos = item.inStock === false;
                 const sCart = cart.find(c => (c._id || c.id) === sId);
                 const sQty = sCart ? sCart.quantity : 0;
                 return (
-                  <div key={sId} className="bg-gray-50/70 rounded-2xl border border-gray-200/80 p-3 flex flex-col justify-between hover:border-[#0b5cff] hover:bg-white transition">
+                  <div key={sId} className={`rounded-2xl border p-3 flex flex-col justify-between transition ${sOos ? 'bg-gray-50 border-gray-200 opacity-75' : 'bg-gray-50/70 border-gray-200/80 hover:border-[#0b5cff] hover:bg-white'}`}>
                     <div>
-                      <div className="h-24 w-full bg-white rounded-xl border border-gray-100 p-2 flex items-center justify-center mb-2.5 overflow-hidden">
+                      <div className="relative h-24 w-full bg-white rounded-xl border border-gray-100 p-2 flex items-center justify-center mb-2.5 overflow-hidden">
                         <img
                           src={resolveImg(item.imagePath)}
                           alt={item.title}
-                          className="max-h-full max-w-full object-contain"
+                          className={`max-h-full max-w-full object-contain ${sOos ? 'grayscale opacity-45' : ''}`}
                           onError={(e) => (e.target.src = 'https://via.placeholder.com/100')}
                         />
+                        {sOos && (
+                          <div className="absolute -rotate-12 border border-rose-600 bg-white/90 px-1.5 py-0.5 rounded-[3px] shadow-2xs">
+                            <span className="text-rose-600 text-[8px] font-black uppercase tracking-wider block leading-none">
+                              OUT OF STOCK
+                            </span>
+                          </div>
+                        )}
                       </div>
                       <p className="text-xs font-bold text-gray-900 line-clamp-2 leading-snug min-h-[2rem]">
                         {item.title}
@@ -5621,9 +6121,14 @@ function ProductDetailView({ product, addToCart, cart, removeFromCart, setView, 
                     </div>
 
                     <div className="mt-2.5 flex items-center justify-between gap-1.5">
-                      <span className="text-sm font-extrabold text-gray-900">₹{Number(item.price).toFixed(0)}</span>
-                      {sQty === 0 ? (
+                      <span className={`text-sm font-extrabold ${sOos ? 'text-gray-400' : 'text-gray-900'}`}>
+                        ₹{Number(item.price).toFixed(0)}
+                      </span>
+                      {sOos ? (
+                        <span className="text-[10px] font-bold text-rose-500">Unavailable</span>
+                      ) : sQty === 0 ? (
                         <button
+                          type="button"
                           onClick={() => {
                             addToCart(item);
                             showToast(`Added ${item.title}`);
@@ -5637,13 +6142,13 @@ function ProductDetailView({ product, addToCart, cart, removeFromCart, setView, 
                         </button>
                       ) : (
                         <div className="flex items-center gap-1.5 bg-[#0b5cff] text-white px-2 py-1 rounded-lg text-[11px] font-bold">
-                          <button onClick={() => removeFromCart(sId)} className="cursor-pointer">
+                          <button type="button" onClick={() => removeFromCart(sId)} className="cursor-pointer">
                             <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
                               <path strokeLinecap="round" strokeLinejoin="round" d="M20 12H4" />
                             </svg>
                           </button>
                           <span>{sQty}</span>
-                          <button onClick={() => addToCart(item)} className="cursor-pointer">
+                          <button type="button" onClick={() => addToCart(item)} className="cursor-pointer">
                             <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
                               <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
                             </svg>
@@ -5686,6 +6191,7 @@ function ProductDetailView({ product, addToCart, cart, removeFromCart, setView, 
               {ratingBreakdown.map(row => (
                 <button
                   key={row.star}
+                  type="button"
                   onClick={() => setStarFilter(starFilter === String(row.star) ? 'ALL' : String(row.star))}
                   className="w-full flex items-center gap-2.5 text-xs font-semibold group cursor-pointer"
                 >
@@ -5702,6 +6208,7 @@ function ProductDetailView({ product, addToCart, cart, removeFromCart, setView, 
             </div>
 
             <button
+              type="button"
               onClick={() => setShowReviewForm(!showReviewForm)}
               className="w-full py-3 rounded-xl bg-[#111827] hover:bg-black text-white text-xs font-bold transition cursor-pointer flex items-center justify-center gap-1.5"
             >
@@ -5778,6 +6285,7 @@ function ProductDetailView({ product, addToCart, cart, removeFromCart, setView, 
                   {['ALL', '5', '4', '3', '2', '1'].map(f => (
                     <button
                       key={f}
+                      type="button"
                       onClick={() => setStarFilter(f)}
                       className={`px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer transition flex items-center gap-0.5 ${
                         starFilter === f ? 'bg-[#0b5cff] text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
@@ -5806,6 +6314,7 @@ function ProductDetailView({ product, addToCart, cart, removeFromCart, setView, 
                     </p>
                     {totalReviews === 0 && (
                       <button
+                        type="button"
                         onClick={() => setShowReviewForm(true)}
                         className="mt-3 px-4 py-2 rounded-xl bg-[#0b5cff] text-white text-xs font-bold cursor-pointer"
                       >
@@ -5849,6 +6358,7 @@ function ProductDetailView({ product, addToCart, cart, removeFromCart, setView, 
                             <span>{formatReviewDate(rev)}</span>
                           </div>
                           <button
+                            type="button"
                             onClick={() => handleHelpful(rev)}
                             className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition cursor-pointer flex items-center gap-1.5 ${
                               helpfulVotes[revId] ? 'bg-blue-50 text-[#0b5cff]' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
