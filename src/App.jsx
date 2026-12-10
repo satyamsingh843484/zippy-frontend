@@ -381,6 +381,7 @@ function LiquidGlassMobileNav({
 function SellerDashboard({ user, onLogout }) {
   const [products, setProducts] = useState([]);
   const [togglingIds, setTogglingIds] = useState({});
+  const [restockingIds, setRestockingIds] = useState({});
   const togglingIdsRef = useRef({});
   const lastToggledAtRef = useRef({});
 
@@ -607,6 +608,9 @@ function SellerDashboard({ user, onLogout }) {
       formData.append('title', newProduct.title);
       formData.append('price', newProduct.price);
       if (newProduct.mrp) formData.append('mrp', newProduct.mrp);
+      if (newProduct.stock !== undefined && String(newProduct.stock).trim() !== '') {
+   formData.append('stock', String(newProduct.stock));
+ }
  formData.append('actorSellerId', user?.email || user?._id || '');
  formData.append('actorRole', user?.role || 'seller');
  if (newProduct.discountActive && Number(newProduct.discountValue) > 0) {
@@ -705,6 +709,36 @@ function SellerDashboard({ user, onLogout }) {
    showToast('Network error deactivating discount', 'error');
  }
 };
+
+
+  const handleQuickRestock = async (product, addQty = 10) => {
+const pid = product._id || product.id;
+setRestockingIds((prev) => ({ ...prev, [pid]: true }));
+try {
+const res = await fetch(`${API_URL}/products/${pid}/restock`, {
+method: 'PATCH',
+headers: { 'Content-Type': 'application/json' },
+body: JSON.stringify({
+addQty,
+actorSellerId: user?.email || user?._id || product.sellerId,
+actorRole: user?.role || 'seller',
+}),
+});
+const data = await res.json().catch(() => ({}));
+if (!res.ok) {
+showToast(data.message || 'Could not restock product', 'error');
+return;
+}
+showToast(data.message || `Added +${addQty} units to stock`, 'success');
+loadData();
+} catch (err) {
+console.error(err);
+showToast('Network error while restocking', 'error');
+} finally {
+setRestockingIds((prev) => ({ ...prev, [pid]: false }));
+}
+};
+
   const handleEditCouponClick = (coupon) => {
     const toDateInput = (val) => {
       if (!val) return '';
@@ -1407,8 +1441,11 @@ function SellerDashboard({ user, onLogout }) {
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                   {filteredProducts.map((p) => {
-                    const isOutOfStock = p.inStock === false;
-                    return (
+                 const stockQty =
+                   p.inStock === false ? 0 : Math.max(0, Math.round(Number(p.stock ?? 25)));
+                 const isOutOfStock = p.inStock === false || stockQty <= 0;
+                 const isLowStock = !isOutOfStock && stockQty <= 5;
+                 return (
                       <div
                         key={p._id}
                         className={`bg-white p-4 rounded-[1.5rem] border shadow-2xs transition-all flex flex-col justify-between ${
@@ -1424,14 +1461,20 @@ function SellerDashboard({ user, onLogout }) {
                             </span>
 
                             <span
-                              className={`absolute top-2 right-2 text-[10px] font-black px-2 py-0.5 rounded-full ${
-                                isOutOfStock
-                                  ? 'bg-rose-100 text-rose-700 border border-rose-200'
-                                  : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                              }`}
-                            >
-                              {isOutOfStock ? 'Out of Stock' : 'In Stock'}
-                            </span>
+                           className={`absolute top-2 right-2 text-[10px] font-black px-2 py-0.5 rounded-full ${
+                             isOutOfStock
+                               ? 'bg-rose-100 text-rose-700 border border-rose-200'
+                               : isLowStock
+                               ? 'bg-amber-100 text-amber-800 border border-amber-200'
+                               : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                           }`}
+                         >
+                           {isOutOfStock
+                             ? 'Out of Stock'
+                             : isLowStock
+                             ? `Low · ${stockQty} left`
+                             : `${stockQty} in stock`}
+                         </span>
 
                             <img
                               src={resolveImg(p.imagePath)}
@@ -1512,31 +1555,48 @@ function SellerDashboard({ user, onLogout }) {
                         </div>
 
                         <div className="space-y-2.5 mt-auto">
-                          {/* Stock Toggle Row */}
-                          <div className="flex items-center justify-between bg-[#f6f7fb] rounded-xl px-3 py-2 border border-gray-200/60">
-                            <span
-                              className={`text-[11px] font-extrabold ${
-                                isOutOfStock ? 'text-rose-600' : 'text-emerald-700'
-                              }`}
-                            >
-                              {isOutOfStock ? 'Unavailable' : 'Available'}
-                            </span>
-                            <button
-                              type="button"
-                              disabled={Boolean(togglingIds[p._id || p.id])}
-                              onClick={() => handleToggleStock(p)}
-                              className={`relative w-10 h-5 rounded-full p-0.5 transition-colors duration-200 cursor-pointer disabled:opacity-60 ${
-                                isOutOfStock ? 'bg-gray-300' : 'bg-emerald-500'
-                              }`}
-                              aria-label={`Toggle stock for ${p.title}`}
-                            >
-                              <span
-                                className={`block w-4 h-4 rounded-full bg-white shadow-xs transition-transform duration-200 ${
-                                  isOutOfStock ? 'translate-x-0' : 'translate-x-5'
-                                }`}
-                              />
-                            </button>
-                          </div>
+                          {/* Stock Toggle & Quick Restock Row */}
+                       <div className="flex items-center justify-between gap-2 bg-[#f6f7fb] rounded-xl px-3 py-2 border border-gray-200/60">
+                         <span
+                           className={`text-[11px] font-extrabold ${
+                             isOutOfStock
+                               ? 'text-rose-600'
+                               : isLowStock
+                               ? 'text-amber-600'
+                               : 'text-emerald-700'
+                           }`}
+                         >
+                           {isOutOfStock ? '0 left · Out' : `${stockQty} left`}
+                         </span>
+
+                         <div className="flex items-center gap-2">
+                           <button
+                             type="button"
+                             disabled={Boolean(restockingIds[p._id || p.id])}
+                             onClick={() => handleQuickRestock(p, 10)}
+                             className="px-2 py-0.5 rounded-lg bg-blue-50 hover:bg-[#0b5cff] text-[#0b5cff] hover:text-white border border-blue-200 text-[10px] font-black transition-colors cursor-pointer disabled:opacity-50"
+                             title="Add 10 units to stock"
+                           >
+                             {restockingIds[p._id || p.id] ? '...' : '+10'}
+                           </button>
+
+                           <button
+                             type="button"
+                             disabled={Boolean(togglingIds[p._id || p.id])}
+                             onClick={() => handleToggleStock(p)}
+                             className={`relative w-10 h-5 rounded-full p-0.5 transition-colors duration-200 cursor-pointer disabled:opacity-60 ${
+                               isOutOfStock ? 'bg-gray-300' : 'bg-emerald-500'
+                             }`}
+                             aria-label={`Toggle stock for ${p.title}`}
+                           >
+                             <span
+                               className={`block w-4 h-4 rounded-full bg-white shadow-xs transition-transform duration-200 ${
+                                 isOutOfStock ? 'translate-x-0' : 'translate-x-5'
+                               }`}
+                             />
+                           </button>
+                         </div>
+                       </div>
 
                           <div className="flex gap-2">
                             <button
@@ -1985,7 +2045,7 @@ function SellerDashboard({ user, onLogout }) {
                   />
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-[11px] font-black text-gray-400 mb-1.5 uppercase tracking-wider">
                       Category
@@ -2000,6 +2060,19 @@ function SellerDashboard({ user, onLogout }) {
                       ))}
                     </select>
                   </div>
+                  <div>
+                 <label className="block text-[11px] font-black text-gray-400 mb-1.5 uppercase tracking-wider">
+                   Initial Stock Qty
+                 </label>
+                 <input
+                   type="number"
+                   min="0"
+                   value={newProduct.stock ?? '25'}
+                   onChange={(e) => setNewProduct({ ...newProduct, stock: e.target.value })}
+                   placeholder="25"
+                   className="w-full h-12 bg-[#f6f7fb] border border-gray-200 px-4 rounded-xl font-bold text-sm text-gray-800 focus:border-[#0b5cff] focus:bg-white focus:ring-2 focus:ring-blue-100 focus:outline-none transition-all"
+                 />
+               </div>
 
                   <div>
                     <label className="block text-[11px] font-black text-gray-400 mb-1.5 uppercase tracking-wider">
@@ -4818,9 +4891,13 @@ const filteredProducts = activeTheme === 'All'
             <>
               {filteredProducts.map((p) => {
   const id = p._id || p.id;
-  const isOutOfStock = p.inStock === false;
+  const availableStock =
+    p.inStock === false ? 0 : Math.max(0, Math.round(Number(p.stock ?? 25)));
+  const isOutOfStock = p.inStock === false || availableStock <= 0;
+  const isLowStock = !isOutOfStock && availableStock <= 5;
   const cartItem = cart.find((c) => (c._id || c.id) === id);
   const qty = cartItem ? cartItem.quantity || 0 : 0;
+  const reachedMaxStock = !isOutOfStock && qty >= availableStock;
   const isWishlisted = wishlist.includes(id);
   const ratingInfo = getProductRating(p);
 
@@ -4854,6 +4931,8 @@ const filteredProducts = activeTheme === 'All'
 
   const cartPayload = {
     ...p,
+    stock: availableStock,
+    inStock: !isOutOfStock,
     mrp,
     sellingPrice,
     price: displayPrice,
@@ -4981,8 +5060,10 @@ const filteredProducts = activeTheme === 'All'
               <span className="text-xs font-black">{qty}</span>
               <button
                 type="button"
-                onClick={() => addToCart(cartPayload)}
-                className="w-5 h-full flex items-center justify-center text-sm font-black hover:opacity-80 cursor-pointer"
+                disabled={reachedMaxStock}
+                onClick={() => !reachedMaxStock && addToCart(cartPayload)}
+                title={reachedMaxStock ? `Max ${availableStock} available` : 'Add one more'}
+                className="w-5 h-full flex items-center justify-center text-sm font-black hover:opacity-80 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 +
               </button>
@@ -5037,6 +5118,11 @@ const filteredProducts = activeTheme === 'All'
               {ratingInfo.avg} ({ratingInfo.count})
             </span>
           </div>
+          {isLowStock && (
+            <span className="text-[10px] font-extrabold text-amber-600 leading-none">
+              Only {availableStock} left!
+            </span>
+          )}
           {isOutOfStock ? (
             <div className="flex items-center gap-1 text-[10px] font-extrabold text-rose-500">
               <span>Currently unavailable</span>
@@ -6046,7 +6132,12 @@ function ProductDetailView({
   if (!product) return null;
 
   const liveProduct = allProducts.find(p => (p._id || p.id) === productId) || product;
-  const isOutOfStock = liveProduct.inStock === false;
+  const availableStock =
+  liveProduct.inStock === false
+    ? 0
+    : Math.max(0, Math.round(Number(liveProduct.stock ?? 25)));
+const isOutOfStock = liveProduct.inStock === false || availableStock <= 0;
+const isLowStock = !isOutOfStock && availableStock <= 5;
   const isWishlisted = wishlist.includes(productId);
 
   const resolveImg = (path) =>
@@ -6240,10 +6331,20 @@ const discountPct = rawMrp > 0 && savings > 0 ? Math.round((savings / rawMrp) * 
   };
 
   const handleQuickAdd = (count) => {
-    if (isOutOfStock) return;
-    for (let i = 0; i < count; i++) addToCart(liveProduct);
-    showToast(`Added ${count} unit${count > 1 ? 's' : ''} to cart`);
-  };
+  if (isOutOfStock) return;
+  const canAdd = Math.max(0, availableStock - currentQty);
+  if (canAdd <= 0) {
+    showToast(`Max ${availableStock} unit${availableStock === 1 ? '' : 's'} available in stock`);
+    return;
+  }
+  const toAdd = Math.min(count, canAdd);
+  for (let i = 0; i < toAdd; i++) addToCart({ ...liveProduct, stock: availableStock });
+  showToast(
+    toAdd < count
+      ? `Added ${toAdd} unit${toAdd > 1 ? 's' : ''} (max stock reached)`
+      : `Added ${toAdd} unit${toAdd > 1 ? 's' : ''} to cart`
+  );
+};
 
   const handleCheckPincode = (e) => {
     e.preventDefault();
@@ -6787,22 +6888,31 @@ const discountPct = rawMrp > 0 && savings > 0 ? Math.round((savings / rawMrp) * 
                   </div>
                 </div>
               ) : (
-                <div className="mt-4 grid grid-cols-3 gap-2.5">
-                  {[1, 2, 3].map(n => (
-                    <button
-                      key={n}
-                      type="button"
-                      onClick={() => handleQuickAdd(n)}
-                      className="py-2.5 px-3 rounded-xl bg-gray-50 hover:bg-blue-50 border border-gray-200 hover:border-[#0b5cff] text-left transition cursor-pointer group"
-                    >
-                      <span className="text-xs font-bold text-gray-900 group-hover:text-[#0b5cff] block">
-                        Add {n} Unit{n > 1 ? 's' : ''}
-                      </span>
-                      <span className="text-[11px] font-semibold text-gray-500">₹{(Number(inrPrice) * n).toFixed(0)}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
+             <>
+               {isLowStock && (
+                 <div className="mt-4 rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2 flex items-center gap-2 text-xs font-extrabold text-amber-800">
+                   <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse shrink-0" />
+                   Hurry! Only {availableStock} unit{availableStock === 1 ? '' : 's'} left in stock.
+                 </div>
+               )}
+               <div className="mt-4 grid grid-cols-3 gap-2.5">
+                 {[1, 2, 3].map(n => (
+                   <button
+                     key={n}
+                     type="button"
+                     disabled={currentQty >= availableStock}
+                     onClick={() => handleQuickAdd(n)}
+                     className="py-2.5 px-3 rounded-xl bg-gray-50 hover:bg-blue-50 border border-gray-200 hover:border-[#0b5cff] text-left transition cursor-pointer group disabled:opacity-45 disabled:cursor-not-allowed"
+                   >
+                     <span className="text-xs font-bold text-gray-900 group-hover:text-[#0b5cff] block">
+                       Add {n} Unit{n > 1 ? 's' : ''}
+                     </span>
+                     <span className="text-[11px] font-semibold text-gray-500">₹{(Number(inrPrice) * n).toFixed(0)}</span>
+                   </button>
+                 ))}
+               </div>
+             </>
+           )}
             </div>
 
             <div className="mt-5 space-y-4">
@@ -6865,11 +6975,22 @@ const discountPct = rawMrp > 0 && savings > 0 ? Math.round((savings / rawMrp) * 
                         <span className="text-sm font-extrabold block leading-none">{currentQty} in cart</span>
                         <span className="text-[10px] font-semibold text-blue-600/80">₹{(Number(inrPrice) * currentQty).toFixed(0)}</span>
                       </div>
-                      <button type="button" onClick={() => addToCart(liveProduct)} className="w-8 h-8 rounded-lg bg-white hover:bg-blue-100 flex items-center justify-center shadow-xs cursor-pointer transition">
-                        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
-                        </svg>
-                      </button>
+                      <button
+                     type="button"
+                     disabled={currentQty >= availableStock}
+                     onClick={() => {
+                       if (currentQty >= availableStock) {
+                         showToast(`Only ${availableStock} left in stock`);
+                         return;
+                       }
+                       addToCart({ ...liveProduct, stock: availableStock });
+                     }}
+                     className="w-8 h-8 rounded-lg bg-white hover:bg-blue-100 flex items-center justify-center shadow-xs cursor-pointer transition disabled:opacity-40 disabled:cursor-not-allowed"
+                   >
+                     <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                       <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
+                     </svg>
+                   </button>
                     </div>
                   )}
 
@@ -7585,6 +7706,9 @@ function EditProductModal({ product, user, onClose }) {
     mrp: String(initialMrp),
     price: String(initialBasePrice),
     category: product.category || 'Grocery',
+    stock: String(
+   product.inStock === false ? 0 : Math.max(0, Math.round(Number(product.stock ?? 25)))
+  ),
     discountActive: Boolean(sd.isActive && Number(sd.discountValue || 0) > 0),
     discountType: sd.discountType === 'FLAT' ? 'FLAT' : 'PERCENTAGE',
     discountValue: sd.discountValue ? String(sd.discountValue) : '',
@@ -7699,6 +7823,7 @@ function EditProductModal({ product, user, onClose }) {
     data.append('mrp', String(numMrp));
     data.append('price', String(numSell));
     data.append('category', formData.category);
+    data.append('stock', String(Math.max(0, Math.round(Number(formData.stock) || 0))));
     data.append('actorSellerId', user?.email || user?._id || product.sellerId || '');
     data.append('actorRole', user?.role || 'seller');
     data.append('discountActive', String(Boolean(formData.discountActive)));
@@ -7786,61 +7911,76 @@ function EditProductModal({ product, user, onClose }) {
             />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div>
-              <label className="block text-[10px] font-black text-gray-400 uppercase tracking-wider mb-1">
-                MRP (₹)
-              </label>
-              <input
-                type="number"
-                required
-                min="1"
-                value={formData.mrp}
-                onChange={(e) => handleFieldChange('mrp', e.target.value)}
-                placeholder="MRP"
-                className="w-full h-11 px-3.5 bg-[#f6f7fb] border border-gray-200 rounded-xl font-black text-sm text-gray-800 focus:bg-white focus:border-[#0b5cff] outline-none"
-              />
-            </div>
+          <div className="grid grid-cols-2 gap-3">
+         <div>
+           <label className="block text-[10px] font-black text-gray-400 uppercase tracking-wider mb-1">
+             MRP (₹)
+           </label>
+           <input
+             type="number"
+             required
+             min="1"
+             value={formData.mrp}
+             onChange={(e) => handleFieldChange('mrp', e.target.value)}
+             placeholder="MRP"
+             className="w-full h-11 px-3.5 bg-[#f6f7fb] border border-gray-200 rounded-xl font-black text-sm text-gray-800 focus:bg-white focus:border-[#0b5cff] outline-none"
+           />
+         </div>
 
-            <div>
-              <label className="block text-[10px] font-black text-gray-400 uppercase tracking-wider mb-1">
-                Selling Price (₹)
-              </label>
-              <input
-                type="number"
-                required
-                min="1"
-                value={formData.price}
-                onChange={(e) => handleFieldChange('price', e.target.value)}
-                placeholder="Selling Price"
-                className="w-full h-11 px-3.5 bg-[#f6f7fb] border border-gray-200 rounded-xl font-black text-sm text-[#0b5cff] focus:bg-white focus:border-[#0b5cff] outline-none"
-              />
-            </div>
+         <div>
+           <label className="block text-[10px] font-black text-gray-400 uppercase tracking-wider mb-1">
+             Selling Price (₹)
+           </label>
+           <input
+             type="number"
+             required
+             min="1"
+             value={formData.price}
+             onChange={(e) => handleFieldChange('price', e.target.value)}
+             placeholder="Selling Price"
+             className="w-full h-11 px-3.5 bg-[#f6f7fb] border border-gray-200 rounded-xl font-black text-sm text-[#0b5cff] focus:bg-white focus:border-[#0b5cff] outline-none"
+           />
+         </div>
 
-            <div>
-              <label className="block text-[10px] font-black text-gray-400 uppercase tracking-wider mb-1">
-                Category
-              </label>
-              <select
-                value={formData.category}
-                onChange={(e) => handleFieldChange('category', e.target.value)}
-                required
-                className="w-full h-11 px-3 bg-[#f6f7fb] border border-gray-200 rounded-xl font-bold text-xs text-gray-700 outline-none cursor-pointer"
-              >
-                <option value="" disabled>Select Category</option>
-                <option value="Fresh">Fresh</option>
-                <option value="Grocery">Grocery</option>
-                <option value="Electronics">Electronics</option>
-                <option value="Fashion">Fashion</option>
-                <option value="Beauty">Beauty</option>
-                <option value="Home">Home</option>
-                <option value="Kids">Kids</option>
-                <option value="50% Off">50% Off</option>
-                <option value="School Time">School Time</option>
-                <option value="Father's Day">Father's Day</option>
-              </select>
-            </div>
-          </div>
+         <div>
+           <label className="block text-[10px] font-black text-gray-400 uppercase tracking-wider mb-1">
+             Stock Qty (0 = Out)
+           </label>
+           <input
+             type="number"
+             required
+             min="0"
+             value={formData.stock}
+             onChange={(e) => handleFieldChange('stock', e.target.value)}
+             placeholder="25"
+             className="w-full h-11 px-3.5 bg-[#f6f7fb] border border-gray-200 rounded-xl font-black text-sm text-gray-800 focus:bg-white focus:border-[#0b5cff] outline-none"
+           />
+         </div>
+
+         <div>
+           <label className="block text-[10px] font-black text-gray-400 uppercase tracking-wider mb-1">
+             Category
+           </label>
+           <select
+             value={formData.category}
+             onChange={(e) => handleFieldChange('category', e.target.value)}
+             required
+             className="w-full h-11 px-3 bg-[#f6f7fb] border border-gray-200 rounded-xl font-bold text-xs text-gray-700 outline-none cursor-pointer"
+           >
+             <option value="" disabled>Select Category</option>
+             <option value="Fresh">Fresh</option>
+             <option value="Grocery">Grocery</option>
+             <option value="Electronics">Electronics</option>
+             <option value="Fashion">Fashion</option>
+             <option value="Beauty">Beauty</option>
+             <option value="Home">Home</option>
+             <option value="Kids">Kids</option>
+             <option value="50% Off">50% Off</option>
+             <option value="School Time">School Time</option>
+             <option value="Father's Day">Father's Day</option>
+           </select>
+         </div>
+       </div>
 
           {/* SCHEDULED SELLER DISCOUNT CARD */}
           <div className="rounded-2xl bg-[#f8faff] border border-blue-100 p-4 space-y-3.5">
@@ -9406,6 +9546,8 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
   const inrTotal = Math.round(Number(serverPricing?.subtotalAfterPromos ?? localSubtotal));
   const itemOfferSavings = Math.max(0, Math.round(Number(serverPricing?.itemOfferSavings ?? Math.max(0, mrpTotal - subtotalBeforeBogo))));
   const appliedPromotions = Array.isArray(serverPricing?.appliedPromotions) ? serverPricing.appliedPromotions : [];
+  const stockErrors = Array.isArray(serverPricing?.stockErrors) ? serverPricing.stockErrors : [];
+const hasStockIssues = Boolean(serverPricing?.hasStockIssues || stockErrors.length > 0);
 
   const baseDeliveryFee =
     serverPricing?.baseDeliveryFee !== undefined
@@ -9690,6 +9832,12 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
       }
 
       setServerPricing(preData);
+
+      if (preData.hasStockIssues && preData.stockErrors?.length > 0) {
+     setIsPaying?.(false);
+     alert(preData.stockErrors[0]);
+     return;
+   }
 
       if (appliedCoupon?.code && preData.couponError) {
         setIsPaying?.(false);
@@ -10048,6 +10196,23 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
                 </div>
               )}
 
+              {/* LIVE STOCK ISSUE ALERT BANNER */}
+           {hasStockIssues && (
+             <div className="rounded-2xl bg-rose-50 border border-rose-200 p-3.5 space-y-1.5">
+               <div className="flex items-center gap-2 text-rose-700">
+                 <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.4}>
+                   <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                 </svg>
+                 <p className="text-[12px] font-black">Stock updated — please adjust your cart</p>
+               </div>
+               <ul className="space-y-1 pl-5 list-disc text-[11px] font-bold text-rose-600">
+                 {stockErrors.map((errMsg, idx) => (
+                   <li key={idx}>{errMsg}</li>
+                 ))}
+               </ul>
+             </div>
+           )}
+
               {/* 3. FREE DELIVERY PROGRESS BAR */}
               <div className="bg-white rounded-2xl border border-slate-200/75 p-3.5 space-y-2.5 shadow-[0_2px_8px_rgba(15,23,42,0.03)]">
                 <div className="flex items-center justify-between gap-2">
@@ -10118,11 +10283,27 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
                   const itemBogoFree = Number(priced?.bogoFreeUnits || 0);
                   const itemBogoDisc = Number(priced?.bogoDiscount || 0);
                   const offerBadge = priced?.appliedOfferBadge || '';
+                  const maxStock =
+                 priced?.availableStock !== undefined
+                   ? Number(priced.availableStock)
+                   : item.inStock === false
+                   ? 0
+                   : Math.max(0, Math.round(Number(item.stock ?? 25)));
+               const itemStockIssue =
+                 priced?.stockIssue ||
+                 (maxStock <= 0
+                   ? 'Out of stock'
+                   : qty > maxStock
+                   ? `Only ${maxStock} left`
+                   : '');
+               const atMaxStock = maxStock <= 0 || qty >= maxStock;
 
                   return (
                     <div
                       key={item._id || item.id || index}
-                      className="bg-white rounded-2xl border border-slate-200/75 p-3 flex items-center gap-3.5 shadow-[0_2px_8px_rgba(15,23,42,0.03)]"
+                      className={`bg-white rounded-2xl border p-3 flex items-center gap-3.5 shadow-[0_2px_8px_rgba(15,23,42,0.03)] ${
+                     itemStockIssue ? 'border-rose-300 bg-rose-50/20' : 'border-slate-200/75'
+                   }`}
                     >
                       {/* Larger Product Image */}
                       <div
@@ -10178,6 +10359,15 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
                           <span className="text-[11px] font-semibold text-slate-400">
                             ₹{unitPrice} / unit
                           </span>
+                          {itemStockIssue ? (
+                         <span className="text-[10px] font-black px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 border border-rose-200">
+                           {maxStock <= 0 ? 'Out of Stock' : `Only ${maxStock} left`}
+                         </span>
+                       ) : maxStock > 0 && maxStock <= 5 ? (
+                         <span className="text-[10px] font-extrabold text-amber-600">
+                           Only {maxStock} left
+                         </span>
+                       ) : null}
                         </div>
 
                         <div className="mt-2.5 flex items-center justify-between gap-2">
@@ -10204,11 +10394,13 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
                               {qty}
                             </span>
                             <button
-                              type="button"
-                              onClick={() => addToCart(item)}
-                              className="w-6 h-full flex items-center justify-center hover:bg-white/15 rounded-lg cursor-pointer"
-                              aria-label="Increase quantity"
-                            >
+                           type="button"
+                           disabled={atMaxStock}
+                           onClick={() => !atMaxStock && addToCart({ ...item, stock: maxStock })}
+                           className="w-6 h-full flex items-center justify-center hover:bg-white/15 rounded-lg cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                           aria-label="Increase quantity"
+                           title={atMaxStock ? `Max ${maxStock} available` : 'Increase quantity'}
+                         >
                               <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.8}>
                                 <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
                               </svg>
@@ -11198,36 +11390,47 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
               </button>
 
               {/* RIGHT PILL: Place Order / Pay with Wallet */}
-              <button
-                type="button"
-                onClick={handleCheckout}
-                className="shrink-0 h-[54px] pl-4 pr-2 rounded-full bg-[#0b5cff] hover:bg-[#094bd6] active:scale-[0.96] text-white shadow-[0_12px_26px_rgba(11,92,255,0.32)] transition-all duration-150 cursor-pointer flex items-center gap-3 group"
-              >
-                <div className="text-left tabular-nums">
-                  <span className="text-[13px] font-extrabold block leading-none tracking-tight">
-                    {!user
-                      ? 'Login'
-                      : !selectedAddress
-                      ? 'Add Address'
-                      : useWallet && payableAmount === 0
-                      ? 'Pay with Wallet'
-                      : useWallet && walletDeduction > 0
-                      ? 'Pay Remaining'
-                      : 'Place Order'}
-                  </span>
-                  <span className="text-[10.5px] font-bold text-blue-100 block leading-none mt-1">
-                    {useWallet && payableAmount === 0
-                      ? `₹${walletDeduction}`
-                      : `₹${payableAmount}`}
-                  </span>
-                </div>
+           <button
+             type="button"
+             disabled={hasStockIssues}
+             onClick={handleCheckout}
+             className={`shrink-0 h-[54px] pl-4 pr-2 rounded-full text-white transition-all duration-150 flex items-center gap-3 group ${
+               hasStockIssues
+                 ? 'bg-slate-400 cursor-not-allowed shadow-none'
+                 : 'bg-[#0b5cff] hover:bg-[#094bd6] active:scale-[0.96] shadow-[0_12px_26px_rgba(11,92,255,0.32)] cursor-pointer'
+             }`}
+           >
+             <div className="text-left tabular-nums">
+               <span className="text-[13px] font-extrabold block leading-none tracking-tight">
+                 {hasStockIssues
+                   ? 'Fix Stock'
+                   : !user
+                   ? 'Login'
+                   : !selectedAddress
+                   ? 'Add Address'
+                   : useWallet && payableAmount === 0
+                   ? 'Pay with Wallet'
+                   : useWallet && walletDeduction > 0
+                   ? 'Pay Remaining'
+                   : 'Place Order'}
+               </span>
+               <span className="text-[10.5px] font-bold text-blue-100 block leading-none mt-1">
+                 {hasStockIssues
+                   ? 'Adjust qty'
+                   : useWallet && payableAmount === 0
+                   ? `₹${walletDeduction}`
+                   : `₹${payableAmount}`}
+               </span>
+             </div>
 
-                <span className="w-9 h-9 rounded-full bg-white text-[#0b5cff] shadow-xs flex items-center justify-center shrink-0 group-hover:translate-x-0.5 transition-transform">
-                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.8}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
-                  </svg>
-                </span>
-              </button>
+             <span className={`w-9 h-9 rounded-full bg-white shadow-xs flex items-center justify-center shrink-0 transition-transform ${
+               hasStockIssues ? 'text-slate-400' : 'text-[#0b5cff] group-hover:translate-x-0.5'
+             }`}>
+               <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.8}>
+                 <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+               </svg>
+             </span>
+           </button>
             </div>
           </div>
         )}
