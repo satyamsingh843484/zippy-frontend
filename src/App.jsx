@@ -693,6 +693,8 @@ function SellerDashboard({ user, onLogout }) {
        headers: { 'Content-Type': 'application/json' },
        body: JSON.stringify({
          actorSellerId: user?.email || user?._id || product.sellerId,
+         actorUserId: user?._id || user?.id || '',
+         actorEmail: user?.email || '',
          actorRole: user?.role || 'seller',
        }),
      }
@@ -721,6 +723,8 @@ headers: { 'Content-Type': 'application/json' },
 body: JSON.stringify({
 addQty,
 actorSellerId: user?.email || user?._id || product.sellerId,
+actorUserId: user?._id || user?.id || '',
+actorEmail: user?.email || '',
 actorRole: user?.role || 'seller',
 }),
 });
@@ -7782,6 +7786,8 @@ function EditProductModal({ product, user, onClose }) {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             actorSellerId: user?.email || user?._id || product.sellerId,
+            actorUserId: user?._id || user?.id || '',
+            actorEmail: user?.email || '',
             actorRole: user?.role || 'seller',
           }),
         }
@@ -7825,6 +7831,8 @@ function EditProductModal({ product, user, onClose }) {
     data.append('category', formData.category);
     data.append('stock', String(Math.max(0, Math.round(Number(formData.stock) || 0))));
     data.append('actorSellerId', user?.email || user?._id || product.sellerId || '');
+    data.append('actorUserId', user?._id || user?.id || '');
+    data.append('actorEmail', user?.email || '');
     data.append('actorRole', user?.role || 'seller');
     data.append('discountActive', String(Boolean(formData.discountActive)));
     data.append('discountType', formData.discountType);
