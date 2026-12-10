@@ -628,9 +628,21 @@ function SellerDashboard({ user, onLogout }) {
   };
 
   const updateOrderStatus = async (orderId, status) => {
-    await fetch(`${API_URL}/orders/update?orderId=${orderId}&status=${status}`, { method: 'POST' });
-    loadData();
-    showToast(`Order marked as ${status}`, 'success');
+    try {
+      const res = await fetch(`${API_URL}/orders/update?orderId=${orderId}&status=${status}`, {
+        method: 'POST',
+      });
+      const data = await res.json().catch(() => ({}));
+      loadData();
+      if (!res.ok) {
+        showToast(data.message || 'Could not update order status', 'error');
+        return;
+      }
+      showToast(`Order marked as ${status}`, 'success');
+    } catch (err) {
+      console.error('Status update error:', err);
+      showToast('Network error updating order status', 'error');
+    }
   };
 
   const handleDelete = async (productId) => {
@@ -807,10 +819,17 @@ function SellerDashboard({ user, onLogout }) {
     }
   };
 
-  const activeOrders = orders.filter(o => o.status !== 'DELIVERED').length;
+  const cancelledOrders = orders.filter(o => o.status === 'CANCELLED').length;
+  const activeOrders = orders.filter(
+    o => o.status !== 'DELIVERED' && o.status !== 'CANCELLED'
+  ).length;
   const deliveredOrders = orders.filter(o => o.status === 'DELIVERED').length;
-  const totalRevenue = orders.reduce((sum, o) => sum + Number(o.totalAmount || 0), 0);
-  const fulfillmentRate = orders.length > 0 ? Math.round((deliveredOrders / orders.length) * 100) : 100;
+  const totalRevenue = orders
+    .filter(o => o.status !== 'CANCELLED')
+    .reduce((sum, o) => sum + Number(o.totalAmount || 0), 0);
+  const nonCancelledCount = orders.length - cancelledOrders;
+  const fulfillmentRate =
+    nonCancelledCount > 0 ? Math.round((deliveredOrders / nonCancelledCount) * 100) : 100;
 
   const filteredOrders = orders.filter(o => {
     const matchesStatus = orderFilter === 'ALL' || o.status === orderFilter;
@@ -994,19 +1013,34 @@ function SellerDashboard({ user, onLogout }) {
           <div className="bg-white rounded-[2rem] border border-gray-200/80 shadow-[0_12px_40px_-15px_rgba(0,0,0,0.06)] overflow-hidden">
             <div className="p-4 md:p-6 border-b border-gray-100 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
               <div className="flex items-center gap-2 overflow-x-auto pb-1 lg:pb-0">
-                {['ALL', 'RECEIVED', 'PACKING', 'DISPATCHED', 'DELIVERED'].map(st => (
-                  <button
-                    key={st}
-                    onClick={() => setOrderFilter(st)}
-                    className={`px-3.5 py-2 rounded-xl text-[11px] font-black whitespace-nowrap transition-all cursor-pointer ${
-                      orderFilter === st
-                        ? 'bg-[#0b5cff] text-white shadow-sm'
-                        : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                {['ALL', 'RECEIVED', 'PACKING', 'DISPATCHED', 'DELIVERED', 'CANCELLED'].map(st => (
+              <button
+                key={st}
+                onClick={() => setOrderFilter(st)}
+                className={`px-3.5 py-2 rounded-xl text-[11px] font-black whitespace-nowrap transition-all cursor-pointer flex items-center gap-1.5 ${
+                  orderFilter === st
+                    ? st === 'CANCELLED'
+                      ? 'bg-rose-600 text-white shadow-sm'
+                      : 'bg-[#0b5cff] text-white shadow-sm'
+                    : st === 'CANCELLED' && cancelledOrders > 0
+                    ? 'bg-rose-50 text-rose-600 hover:bg-rose-100'
+                    : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                }`}
+              >
+                <span>{st}</span>
+                {st === 'CANCELLED' && cancelledOrders > 0 && (
+                  <span
+                    className={`text-[10px] px-1.5 py-0.5 rounded-full font-black ${
+                      orderFilter === 'CANCELLED'
+                        ? 'bg-white/20 text-white'
+                        : 'bg-rose-200/80 text-rose-700'
                     }`}
                   >
-                    {st}
-                  </button>
-                ))}
+                    {cancelledOrders}
+                  </span>
+                )}
+              </button>
+            ))}
               </div>
 
               <div className="relative w-full lg:w-72">
@@ -1035,78 +1069,143 @@ function SellerDashboard({ user, onLogout }) {
               ) : (
                 filteredOrders.map(o => {
                   const addr = o.deliveryAddress;
-                  const hasAddress = Boolean(
-                    addr && (addr.houseNo || addr.area || addr.phone || addr.city)
-                  );
+              const hasAddress = Boolean(
+                addr && (addr.houseNo || addr.area || addr.phone || addr.city)
+              );
+              const isCancelled = o.status === 'CANCELLED';
 
-                  return (
-                    <div
-                      key={o._id}
-                      className={`bg-white rounded-[1.5rem] border p-5 md:p-6 transition-all ${
-                        o.status === 'DELIVERED'
-                          ? 'border-gray-200 opacity-70'
-                          : 'border-gray-200/80 shadow-[0_6px_24px_rgba(0,0,0,0.03)] hover:border-blue-200'
-                      }`}
-                    >
-                      <div className="flex flex-col md:flex-row justify-between md:items-center gap-4">
-                        <div className="flex items-center gap-3.5">
-                          <div className={`w-12 h-12 rounded-2xl flex items-center justify-center font-black text-lg shrink-0 ${
-                            o.status === 'DELIVERED' ? 'bg-gray-100 text-gray-400' : 'bg-blue-50 text-[#0b5cff]'
-                          }`}>
-                            {o.customerName?.charAt(0) || 'C'}
-                          </div>
-                          <div>
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <h4 className="font-black text-base md:text-lg text-gray-900">{o.customerName}</h4>
-                              <span className="text-[10px] font-black text-gray-400 bg-gray-100 px-2 py-0.5 rounded-md uppercase">
-                                #{o._id ? o._id.substring(o._id.length - 6) : '---'}
-                              </span>
-                            </div>
-                            <p className="text-[#0b5cff] font-black text-base mt-0.5">₹{Number(o.totalAmount).toFixed(0)}</p>
-                          </div>
+              return (
+                <div
+                  key={o._id}
+                  className={`rounded-[1.5rem] border p-5 md:p-6 transition-all ${
+                    isCancelled
+                      ? 'bg-rose-50/35 border-rose-200/90'
+                      : o.status === 'DELIVERED'
+                      ? 'bg-white border-gray-200 opacity-70'
+                      : 'bg-white border-gray-200/80 shadow-[0_6px_24px_rgba(0,0,0,0.03)] hover:border-blue-200'
+                  }`}
+                >
+                  <div className="flex flex-col md:flex-row justify-between md:items-center gap-4">
+                    <div className="flex items-center gap-3.5">
+                      <div
+                        className={`w-12 h-12 rounded-2xl flex items-center justify-center font-black text-lg shrink-0 ${
+                          isCancelled
+                            ? 'bg-rose-100 text-rose-600'
+                            : o.status === 'DELIVERED'
+                            ? 'bg-gray-100 text-gray-400'
+                            : 'bg-blue-50 text-[#0b5cff]'
+                        }`}
+                      >
+                        {o.customerName?.charAt(0) || 'C'}
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h4 className="font-black text-base md:text-lg text-gray-900">{o.customerName}</h4>
+                          <span className="text-[10px] font-black text-gray-400 bg-gray-100 px-2 py-0.5 rounded-md uppercase">
+                            #{o._id ? o._id.substring(o._id.length - 6) : '---'}
+                          </span>
                         </div>
-
-                        <div className="flex flex-wrap items-center gap-2.5">
-                          <span
-                            className={`font-black tracking-wider text-[10px] px-3.5 py-2 rounded-xl border uppercase ${
-                              o.status === 'RECEIVED'
-                                ? 'bg-rose-50 text-rose-600 border-rose-200'
-                                : o.status === 'PACKING'
-                                ? 'bg-amber-50 text-amber-600 border-amber-200'
-                                : o.status === 'DISPATCHED'
-                                ? 'bg-blue-50 text-[#0b5cff] border-blue-200'
-                                : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        <div className="flex items-center gap-2 mt-0.5">
+                          <p
+                            className={`font-black text-base ${
+                              isCancelled ? 'text-gray-400 line-through' : 'text-[#0b5cff]'
                             }`}
                           >
-                            {o.status}
-                          </span>
-
-                          {o.status === 'RECEIVED' && (
-                            <button
-                              onClick={() => updateOrderStatus(o._id, 'PACKING')}
-                              className="bg-amber-500 hover:bg-amber-600 text-white px-5 py-2.5 rounded-xl shadow-md shadow-amber-500/20 text-xs font-black transition-all cursor-pointer"
-                            >
-                              Start Packing →
-                            </button>
-                          )}
-                          {o.status === 'PACKING' && (
-                            <button
-                              onClick={() => updateOrderStatus(o._id, 'DISPATCHED')}
-                              className="bg-[#0b5cff] hover:bg-blue-700 text-white px-5 py-2.5 rounded-xl shadow-md shadow-blue-500/20 text-xs font-black transition-all cursor-pointer"
-                            >
-                              Dispatch Rider →
-                            </button>
-                          )}
-                          {o.status === 'DISPATCHED' && (
-                            <button
-                              onClick={() => updateOrderStatus(o._id, 'DELIVERED')}
-                              className="bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2.5 rounded-xl shadow-md shadow-emerald-500/20 text-xs font-black transition-all cursor-pointer"
-                            >
-                              Mark Delivered ✓
-                            </button>
+                            ₹{Number(o.totalAmount).toFixed(0)}
+                          </p>
+                          {isCancelled && (
+                            <span className="text-[10px] font-extrabold text-rose-600 bg-rose-100 px-2 py-0.5 rounded-full">
+                              Refunded
+                            </span>
                           )}
                         </div>
                       </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <span
+                        className={`font-black tracking-wider text-[10px] px-3.5 py-2 rounded-xl border uppercase ${
+                          isCancelled
+                            ? 'bg-rose-600 text-white border-rose-600'
+                            : o.status === 'RECEIVED'
+                            ? 'bg-rose-50 text-rose-600 border-rose-200'
+                            : o.status === 'PACKING'
+                            ? 'bg-amber-50 text-amber-600 border-amber-200'
+                            : o.status === 'DISPATCHED'
+                            ? 'bg-blue-50 text-[#0b5cff] border-blue-200'
+                            : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        }`}
+                      >
+                        {o.status}
+                      </span>
+
+                      {o.status === 'RECEIVED' && (
+                        <button
+                          onClick={() => updateOrderStatus(o._id, 'PACKING')}
+                          className="bg-amber-500 hover:bg-amber-600 text-white px-5 py-2.5 rounded-xl shadow-md shadow-amber-500/20 text-xs font-black transition-all cursor-pointer"
+                        >
+                          Start Packing →
+                        </button>
+                      )}
+                      {o.status === 'PACKING' && (
+                        <button
+                          onClick={() => updateOrderStatus(o._id, 'DISPATCHED')}
+                          className="bg-[#0b5cff] hover:bg-blue-700 text-white px-5 py-2.5 rounded-xl shadow-md shadow-blue-500/20 text-xs font-black transition-all cursor-pointer"
+                        >
+                          Dispatch Rider →
+                        </button>
+                      )}
+                      {o.status === 'DISPATCHED' && (
+                        <button
+                          onClick={() => updateOrderStatus(o._id, 'DELIVERED')}
+                          className="bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2.5 rounded-xl shadow-md shadow-emerald-500/20 text-xs font-black transition-all cursor-pointer"
+                        >
+                          Mark Delivered ✓
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {isCancelled && (
+                    <div className="mt-4 rounded-2xl bg-white border border-rose-200/90 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                      <div className="space-y-0.5">
+                        <p className="text-xs font-black text-rose-700 flex items-center gap-1.5">
+                          <span className="w-2 h-2 rounded-full bg-rose-600 shrink-0" />
+                          Cancelled by Customer — Do Not Pack or Dispatch
+                        </p>
+                        <p className="text-[11px] font-semibold text-gray-600">
+                          Reason: <span className="font-bold text-gray-800">{o.cancelReason || 'Cancelled by customer'}</span>
+                          {o.cancelledAt && (
+                            <span className="text-gray-400">
+                              {' '}·{' '}
+                              {new Date(o.cancelledAt).toLocaleString('en-IN', {
+                                day: 'numeric',
+                                month: 'short',
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              })}
+                            </span>
+                          )}
+                        </p>
+                      </div>
+
+                      {o.refundAmount > 0 && (
+                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                          <span className="text-[11px] font-black px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            ₹{o.refundAmount}{' '}
+                            {o.refundMethod === 'WALLET'
+                              ? '→ Zippy Wallet (Credited)'
+                              : `→ Original Payment (${o.refundStatus === 'COMPLETED' ? 'Done' : 'Initiated'})`}
+                          </span>
+                          {o.refundId && (
+                            <span className="text-[10px] font-mono font-bold text-gray-500 bg-gray-100 px-2 py-1 rounded-lg">
+                              {o.refundId}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
 
                       {/* REAL DELIVERY ADDRESS & RIDER DISPATCH DETAILS */}
                       {hasAddress && (
@@ -12140,6 +12239,22 @@ function AccountView({
   const [topupAmount, setTopupAmount] = useState('200');
   const [addingMoney, setAddingMoney] = useState(false);
 
+  // Cancellation & Refund Modal State
+  const [cancelTargetOrder, setCancelTargetOrder] = useState(null);
+  const [selectedRefundMethod, setSelectedRefundMethod] = useState('WALLET');
+  const [selectedCancelReason, setSelectedCancelReason] = useState('Ordered by mistake');
+  const [isCancelling, setIsCancelling] = useState(false);
+  const [cancelError, setCancelError] = useState('');
+  const [cancelSuccessData, setCancelSuccessData] = useState(null);
+
+  const CANCEL_REASONS = [
+    'Ordered by mistake',
+    'Want to change items or address',
+    'Delivery taking too long',
+    'Found a better price',
+    'Changed my mind',
+  ];
+
   // Persistent Settings Preferences
   const [prefs, setPrefs] = useState(() => {
     try {
@@ -12165,7 +12280,12 @@ function AccountView({
 
   // Lock background scroll whenever any Account modal is open
   const anyModalOpen =
-    showSettingsModal || showPlusModal || showHelpModal || showWalletModal || Boolean(activeOrderModal);
+    showSettingsModal ||
+    showPlusModal ||
+    showHelpModal ||
+    showWalletModal ||
+    Boolean(activeOrderModal) ||
+    Boolean(cancelTargetOrder);
 
   useEffect(() => {
     if (!anyModalOpen) return;
@@ -12182,12 +12302,20 @@ function AccountView({
     fetch(`${API_URL}/orders/all`)
       .then((res) => res.json())
       .then((data) => {
+        if (!Array.isArray(data)) return;
         const userOrders = data.filter(
           (o) =>
             (o.customerId && currentUserId && o.customerId === currentUserId) ||
             o.customerName === user.name
         );
-        setMyOrders(userOrders.sort((a, b) => b._id.localeCompare(a._id)));
+        const sorted = userOrders.sort((a, b) => b._id.localeCompare(a._id));
+        setMyOrders(sorted);
+
+        // Keep open Track Order modal synced in real time if seller updates status
+        setActiveOrderModal((prev) => {
+          if (!prev?._id) return prev;
+          return sorted.find((item) => item._id === prev._id) || prev;
+        });
       })
       .catch((err) => console.error(err));
   };
@@ -12200,16 +12328,91 @@ function AccountView({
 
   if (!user) return null;
 
+  const openCancelModal = (order) => {
+    setActiveOrderModal(null);
+    setCancelTargetOrder(order);
+    setSelectedRefundMethod('WALLET');
+    setSelectedCancelReason('Ordered by mistake');
+    setCancelError('');
+    setCancelSuccessData(null);
+  };
+
+  const closeCancelModal = () => {
+    if (isCancelling) return;
+    setCancelTargetOrder(null);
+    setCancelError('');
+    setCancelSuccessData(null);
+  };
+
+  const getOrderRefundAmount = (order) =>
+    Math.max(
+      0,
+      Math.round(Number(order?.totalAmount || 0) + Number(order?.deliveryFee || 0))
+    );
+
+  const handleConfirmCancelOrder = async () => {
+    if (!cancelTargetOrder?._id || isCancelling) return;
+    setIsCancelling(true);
+    setCancelError('');
+
+    try {
+      const res = await fetch(`${API_URL}/orders/cancel`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          orderId: cancelTargetOrder._id,
+          refundMethod: selectedRefundMethod,
+          cancelReason: selectedCancelReason,
+          userId: currentUserId,
+        }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok) {
+        setCancelError(data.message || 'Could not cancel this order. Please try again.');
+        setIsCancelling(false);
+        return;
+      }
+
+      // Immediately update local orders list + live Wallet balance
+      if (data.order?._id) {
+        setMyOrders((prev) =>
+          prev.map((item) => (item._id === data.order._id ? data.order : item))
+        );
+      }
+      await refreshWallet?.();
+      fetchMyOrders();
+
+      setCancelSuccessData({
+        message: data.message,
+        order: data.order,
+        walletBalance: data.walletBalance,
+        walletRefundedAmount: data.walletRefundedAmount || 0,
+        razorpayRefundedAmount: data.razorpayRefundedAmount || 0,
+      });
+    } catch (err) {
+      console.error('Cancel order error:', err);
+      setCancelError('Network error while cancelling order. Please check your connection.');
+    } finally {
+      setIsCancelling(false);
+    }
+  };
+
   const handleManualRefresh = () => {
     setIsRefreshing(true);
     fetchMyOrders();
+    refreshWallet?.();
     setTimeout(() => setIsRefreshing(false), 600);
   };
 
   const defaultAddress = selectedAddress || savedAddresses[0] || null;
-  const totalSpent = myOrders.reduce((sum, o) => sum + Number(o.totalAmount || 0), 0);
+  const totalSpent = myOrders
+    .filter((o) => String(o.status || '').toUpperCase() !== 'CANCELLED')
+    .reduce((sum, o) => sum + Number(o.totalAmount || 0), 0);
   const totalSaved = Math.round(totalSpent * 0.15);
   const referralCode = `ZIPPY-${user.name.replace(/\s+/g, '').substring(0, 4).toUpperCase()}50`;
+
   const handleAddMoneyToWallet = async () => {
     const amt = Number(topupAmount);
     if (!amt || amt < 10) return alert('Minimum top-up is ₹10');
@@ -12443,17 +12646,17 @@ function AccountView({
                       {user.name}
                     </h2>
                     <span
-                   className="inline-flex items-center justify-center shrink-0 text-[#0b5cff]"
-                   title="Verified Zippy Account"
-                 >
-                   <svg className="w-5 h-5" viewBox="0 0 24 24" fill="currentColor" aria-label="Verified Zippy Account">
-                     <path
-                       fillRule="evenodd"
-                       clipRule="evenodd"
-                       d="M8.603 3.799A4.49 4.49 0 0112 2.25c1.357 0 2.573.6 3.397 1.549a4.49 4.49 0 013.498 1.307 4.491 4.491 0 011.307 3.497A4.49 4.49 0 0121.75 12a4.49 4.49 0 01-1.549 3.397 4.491 4.491 0 01-1.307 3.497 4.491 4.491 0 01-3.497 1.307A4.49 4.49 0 0112 21.75a4.49 4.49 0 01-3.397-1.549 4.49 4.49 0 01-3.498-1.306 4.491 4.491 0 01-1.307-3.498A4.49 4.49 0 012.25 12c0-1.357.6-2.573 1.549-3.397a4.49 4.49 0 011.307-3.497 4.49 4.49 0 013.497-1.307zm7.007 6.387a.75.75 0 10-1.22-.872l-3.236 4.53L9.53 12.22a.75.75 0 00-1.06 1.06l2.25 2.25a.75.75 0 001.14-.094l3.75-5.25z"
-                     />
-                   </svg>
-                 </span>
+                      className="inline-flex items-center justify-center shrink-0 text-[#0b5cff]"
+                      title="Verified Zippy Account"
+                    >
+                      <svg className="w-5 h-5" viewBox="0 0 24 24" fill="currentColor" aria-label="Verified Zippy Account">
+                        <path
+                          fillRule="evenodd"
+                          clipRule="evenodd"
+                          d="M8.603 3.799A4.49 4.49 0 0112 2.25c1.357 0 2.573.6 3.397 1.549a4.49 4.49 0 013.498 1.307 4.491 4.491 0 011.307 3.497A4.49 4.49 0 0121.75 12a4.49 4.49 0 01-1.549 3.397 4.491 4.491 0 01-1.307 3.497 4.491 4.491 0 01-3.497 1.307A4.49 4.49 0 0112 21.75a4.49 4.49 0 01-3.397-1.549 4.49 4.49 0 01-3.498-1.306 4.491 4.491 0 01-1.307-3.498A4.49 4.49 0 012.25 12c0-1.357.6-2.573 1.549-3.397a4.49 4.49 0 011.307-3.497 4.49 4.49 0 013.497-1.307zm7.007 6.387a.75.75 0 10-1.22-.872l-3.236 4.53L9.53 12.22a.75.75 0 00-1.06 1.06l2.25 2.25a.75.75 0 001.14-.094l3.75-5.25z"
+                        />
+                      </svg>
+                    </span>
                   </div>
                   <p className="text-xs font-semibold text-slate-500 truncate mt-0.5">
                     {user.email || 'View & manage your account'}
@@ -12498,12 +12701,12 @@ function AccountView({
                   <div className="text-left">
                     <div className="flex items-center gap-1">
                       <svg
-                     className="w-4 h-4 text-amber-300 shrink-0 drop-shadow-[0_1px_2px_rgba(0,0,0,0.2)]"
-                     viewBox="0 0 24 24"
-                     fill="currentColor"
-                   >
-                     <path d="M3.5 18.5a1 1 0 001 1h15a1 1 0 001-1v-1.25H3.5v1.25zM2.6 8.2a1 1 0 011.58-.34l3.57 3.05 3.43-5.2a1 1 0 011.64 0l3.43 5.2 3.57-3.05a1 1 0 011.63.93l-1.35 7.21H3.9L2.55 8.79a1 1 0 01.05-.59z" />
-                   </svg>
+                        className="w-4 h-4 text-amber-300 shrink-0 drop-shadow-[0_1px_2px_rgba(0,0,0,0.2)]"
+                        viewBox="0 0 24 24"
+                        fill="currentColor"
+                      >
+                        <path d="M3.5 18.5a1 1 0 001 1h15a1 1 0 001-1v-1.25H3.5v1.25zM2.6 8.2a1 1 0 011.58-.34l3.57 3.05 3.43-5.2a1 1 0 011.64 0l3.43 5.2 3.57-3.05a1 1 0 011.63.93l-1.35 7.21H3.9L2.55 8.79a1 1 0 01.05-.59z" />
+                      </svg>
                       <span className="text-xs font-extrabold tracking-tight">Zippy Plus</span>
                     </div>
                     <p className="text-[10px] font-medium text-blue-100/90 mt-0.5">Free delivery & perks</p>
@@ -12550,18 +12753,18 @@ function AccountView({
                   ),
                 },
                 {
-               label: 'Support',
-               action: () => setShowHelpModal(true),
-               icon: (
-                 <>
-                   <path strokeLinecap="round" strokeLinejoin="round" d="M4.75 11V10a7.25 7.25 0 0114.5 0v1" />
-                   <rect x="3" y="11" width="3.5" height="5.5" rx="1.75" />
-                   <rect x="17.5" y="11" width="3.5" height="5.5" rx="1.75" />
-                   <path strokeLinecap="round" strokeLinejoin="round" d="M19.25 16.5c0 2.1-1.6 3.5-4.25 3.5h-1" />
-                   <rect x="10.5" y="18.75" width="3.5" height="2.5" rx="1.25" />
-                 </>
-               ),
-             },
+                  label: 'Support',
+                  action: () => setShowHelpModal(true),
+                  icon: (
+                    <>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M4.75 11V10a7.25 7.25 0 0114.5 0v1" />
+                      <rect x="3" y="11" width="3.5" height="5.5" rx="1.75" />
+                      <rect x="17.5" y="11" width="3.5" height="5.5" rx="1.75" />
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M19.25 16.5c0 2.1-1.6 3.5-4.25 3.5h-1" />
+                      <rect x="10.5" y="18.75" width="3.5" height="2.5" rx="1.25" />
+                    </>
+                  ),
+                },
               ].map((item) => (
                 <button
                   key={item.label}
@@ -12772,56 +12975,82 @@ function AccountView({
                     const firstItem = o.items?.[0];
                     const itemCount = o.items?.length || 0;
                     const meta = getStatusMeta(o.status);
+                    const statusUpper = String(o.status || '').toUpperCase();
+                    const canCancel = statusUpper === 'RECEIVED';
+                    const isCancelled = statusUpper === 'CANCELLED';
 
                     return (
                       <div
                         key={o._id}
-                        className="rounded-2xl bg-[#fafcff] border border-slate-200/75 p-3.5 flex items-center gap-3.5 hover:border-blue-200 hover:shadow-xs transition"
+                        className="rounded-2xl bg-[#fafcff] border border-slate-200/75 p-3.5 flex flex-col sm:flex-row sm:items-center gap-3.5 hover:border-blue-200 hover:shadow-xs transition"
                       >
-                        <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl bg-white border border-slate-100 p-1.5 flex items-center justify-center shrink-0">
-                          {firstItem?.imagePath ? (
-                            <img
-                              src={getImgSrc(firstItem.imagePath)}
-                              alt={firstItem.title || 'Order item'}
-                              className="w-full h-full object-contain mix-blend-multiply"
-                              onError={(e) => (e.target.src = 'https://via.placeholder.com/50')}
-                            />
-                          ) : (
-                            <span className="text-lg">🛍️</span>
-                          )}
-                        </div>
-
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <p className="text-xs sm:text-sm font-extrabold text-slate-900 truncate">
-                              Order #{shortId}
-                            </p>
-                            {itemCount > 1 && (
-                              <span className="text-[10px] font-bold text-slate-400">
-                                {itemCount} items
-                              </span>
+                        <div className="flex items-center gap-3.5 min-w-0 flex-1">
+                          <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl bg-white border border-slate-100 p-1.5 flex items-center justify-center shrink-0">
+                            {firstItem?.imagePath ? (
+                              <img
+                                src={getImgSrc(firstItem.imagePath)}
+                                alt={firstItem.title || 'Order item'}
+                                className="w-full h-full object-contain mix-blend-multiply"
+                                onError={(e) => (e.target.src = 'https://via.placeholder.com/50')}
+                              />
+                            ) : (
+                              <span className="text-lg">🛍️</span>
                             )}
                           </div>
-                          <p className="text-[11px] sm:text-xs font-medium text-slate-500 mt-0.5 truncate tabular-nums">
-                            {formatOrderDate(o)} · ₹{Number(o.totalAmount || 0).toFixed(0)}
-                          </p>
-                          <span
-                            className={`inline-flex items-center mt-1.5 text-[10px] font-extrabold px-2.5 py-0.5 rounded-full border ${meta.pill}`}
-                          >
-                            {meta.label}
-                          </span>
+
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <p className="text-xs sm:text-sm font-extrabold text-slate-900 truncate">
+                                Order #{shortId}
+                              </p>
+                              {itemCount > 1 && (
+                                <span className="text-[10px] font-bold text-slate-400">
+                                  {itemCount} items
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[11px] sm:text-xs font-medium text-slate-500 mt-0.5 truncate tabular-nums">
+                              {formatOrderDate(o)} · ₹{Number(o.totalAmount || 0).toFixed(0)}
+                            </p>
+                            <div className="flex items-center gap-1.5 flex-wrap mt-1.5">
+                              <span
+                                className={`inline-flex items-center text-[10px] font-extrabold px-2.5 py-0.5 rounded-full border ${meta.pill}`}
+                              >
+                                {meta.label}
+                              </span>
+                              {isCancelled && o.refundAmount > 0 && (
+                                <span className="inline-flex items-center text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/70">
+                                  {o.refundMethod === 'WALLET'
+                                    ? `₹${o.refundAmount} Wallet Refunded`
+                                    : `₹${o.refundAmount} Refund ${o.refundStatus === 'COMPLETED' ? 'Done' : 'Initiated'}`}
+                                </span>
+                              )}
+                            </div>
+                          </div>
                         </div>
 
-                        <button
-                          type="button"
-                          onClick={() => setActiveOrderModal(o)}
-                          className="shrink-0 px-3.5 py-2 rounded-full bg-white hover:bg-[#eef4ff] border border-blue-200 text-[#0b5cff] text-[11px] sm:text-xs font-extrabold flex items-center gap-1 transition cursor-pointer"
-                        >
-                          Track Order
-                          <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.6}>
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
-                          </svg>
-                        </button>
+                        <div className="flex items-center gap-2 shrink-0 justify-end">
+                          {canCancel && (
+                            <button
+                              type="button"
+                              onClick={() => openCancelModal(o)}
+                              className="px-3 py-2 rounded-full bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200/80 text-[11px] sm:text-xs font-extrabold transition cursor-pointer active:scale-95"
+                            >
+                              Cancel
+                            </button>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() => setActiveOrderModal(o)}
+                            className="px-3.5 py-2 rounded-full bg-white hover:bg-[#eef4ff] border border-blue-200 text-[#0b5cff] text-[11px] sm:text-xs font-extrabold flex items-center gap-1 transition cursor-pointer"
+                          >
+                            {isCancelled ? 'Details' : 'Track Order'}
+                            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.6}>
+                              <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+                            </svg>
+                          </button>
+                        </div>
                       </div>
                     );
                   })}
@@ -13013,42 +13242,89 @@ function AccountView({
               </button>
             </div>
 
-            {(() => {
-              const meta = getStatusMeta(activeOrderModal.status);
-              const isDelivered = activeOrderModal.status === 'DELIVERED';
-              return (
-                <div className="relative flex justify-between items-center py-2">
-                  <div className="absolute left-0 right-0 top-5 h-1 bg-slate-100 rounded-full" />
-                  <div
-                    className={`absolute left-0 top-5 h-1 rounded-full transition-all duration-500 ${
-                      isDelivered ? 'bg-emerald-500' : 'bg-[#0b5cff]'
-                    }`}
-                    style={{ width: `${Math.max(0, ((meta.progress - 25) / 75) * 100)}%` }}
-                  />
-                  {steps.map((step, i) => {
-                    const done = meta.progress >= step.min;
-                    return (
-                      <div key={step.label} className="relative z-10 flex flex-col items-center">
-                        <div
-                          className={`w-6 h-6 rounded-full text-[10px] font-black flex items-center justify-center border-2 ${
-                            done
-                              ? isDelivered
-                                ? 'bg-emerald-500 border-emerald-500 text-white'
-                                : 'bg-[#0b5cff] border-[#0b5cff] text-white'
-                              : 'bg-white border-slate-200 text-slate-300'
-                          }`}
-                        >
-                          {done ? '✓' : i + 1}
-                        </div>
-                        <span className={`text-[10px] font-bold mt-1 ${done ? 'text-slate-900' : 'text-slate-400'}`}>
-                          {step.label}
+            {String(activeOrderModal.status || '').toUpperCase() === 'CANCELLED' ? (
+              <div className="rounded-2xl bg-rose-50/80 border border-rose-200/80 p-4 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-rose-700">
+                    <span className="w-2 h-2 rounded-full bg-rose-500" />
+                    Order Cancelled
+                  </span>
+                  {activeOrderModal.refundAmount > 0 && (
+                    <span className="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                      Refund {activeOrderModal.refundStatus === 'COMPLETED' ? 'Completed' : 'Initiated'}
+                    </span>
+                  )}
+                </div>
+
+                {activeOrderModal.refundAmount > 0 && (
+                  <div className="rounded-xl bg-white border border-rose-100 p-3 space-y-1 text-xs">
+                    <div className="flex items-center justify-between">
+                      <span className="text-slate-500 font-semibold">Refund Amount</span>
+                      <span className="font-black text-emerald-700">₹{activeOrderModal.refundAmount}</span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-slate-500 font-semibold">Destination</span>
+                      <span className="font-extrabold text-slate-800">
+                        {activeOrderModal.refundMethod === 'WALLET'
+                          ? 'Zippy Wallet (Instant)'
+                          : 'Original Payment (5–7 days)'}
+                      </span>
+                    </div>
+                    {activeOrderModal.refundId && (
+                      <div className="flex items-center justify-between">
+                        <span className="text-slate-500 font-semibold">Ref ID</span>
+                        <span className="font-mono text-[11px] font-bold text-slate-600">
+                          {activeOrderModal.refundId}
                         </span>
                       </div>
-                    );
-                  })}
-                </div>
-              );
-            })()}
+                    )}
+                  </div>
+                )}
+
+                {activeOrderModal.cancelReason && (
+                  <p className="text-[11px] font-semibold text-rose-700/85">
+                    Reason: {activeOrderModal.cancelReason}
+                  </p>
+                )}
+              </div>
+            ) : (
+              (() => {
+                const meta = getStatusMeta(activeOrderModal.status);
+                const isDelivered = activeOrderModal.status === 'DELIVERED';
+                return (
+                  <div className="relative flex justify-between items-center py-2">
+                    <div className="absolute left-0 right-0 top-5 h-1 bg-slate-100 rounded-full" />
+                    <div
+                      className={`absolute left-0 top-5 h-1 rounded-full transition-all duration-500 ${
+                        isDelivered ? 'bg-emerald-500' : 'bg-[#0b5cff]'
+                      }`}
+                      style={{ width: `${Math.max(0, ((meta.progress - 25) / 75) * 100)}%` }}
+                    />
+                    {steps.map((step, i) => {
+                      const done = meta.progress >= step.min;
+                      return (
+                        <div key={step.label} className="relative z-10 flex flex-col items-center">
+                          <div
+                            className={`w-6 h-6 rounded-full text-[10px] font-black flex items-center justify-center border-2 ${
+                              done
+                                ? isDelivered
+                                  ? 'bg-emerald-500 border-emerald-500 text-white'
+                                  : 'bg-[#0b5cff] border-[#0b5cff] text-white'
+                                : 'bg-white border-slate-200 text-slate-300'
+                            }`}
+                          >
+                            {done ? '✓' : i + 1}
+                          </div>
+                          <span className={`text-[10px] font-bold mt-1 ${done ? 'text-slate-900' : 'text-slate-400'}`}>
+                            {step.label}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })()
+            )}
 
             {activeOrderModal.deliveryAddress?.area && (
               <div className="rounded-2xl bg-[#f4f7ff] border border-blue-100 p-3 text-xs">
@@ -13075,6 +13351,307 @@ function AccountView({
                 </div>
               ))}
             </div>
+
+            {/* CANCELLATION ACTION FOOTER INSIDE TRACK MODAL */}
+            {String(activeOrderModal.status || '').toUpperCase() === 'RECEIVED' && (
+              <div className="pt-2 border-t border-slate-100 space-y-2">
+                <p className="text-[11px] font-semibold text-slate-500 text-center">
+                  Free cancellation with 100% refund available before packing begins.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => openCancelModal(activeOrderModal)}
+                  className="w-full py-3 rounded-2xl bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 text-xs font-black transition cursor-pointer active:scale-[0.99]"
+                >
+                  Cancel Order & Choose Refund Method
+                </button>
+              </div>
+            )}
+
+            {['PACKING', 'DISPATCHED'].includes(String(activeOrderModal.status || '').toUpperCase()) && (
+              <div className="rounded-xl bg-amber-50/75 border border-amber-200/70 px-3 py-2.5 text-[11px] font-semibold text-amber-800 text-center">
+                Packing has already started, so this order can no longer be cancelled.
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* PREMIUM CANCEL ORDER & REFUND DESTINATION MODAL */}
+      {cancelTargetOrder && (
+        <div
+          onClick={closeCancelModal}
+          className="fixed inset-0 z-[210] bg-slate-950/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full sm:max-w-md max-h-[90dvh] bg-white rounded-t-[2rem] sm:rounded-3xl shadow-2xl flex flex-col overflow-hidden"
+          >
+            {cancelSuccessData ? (
+              <div className="p-6 pb-10 sm:pb-6 text-center space-y-4">
+                <div className="w-16 h-16 rounded-full bg-emerald-50 border-4 border-emerald-100 text-emerald-600 flex items-center justify-center mx-auto">
+                  <svg className="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.8}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                  </svg>
+                </div>
+
+                <div>
+                  <span className="inline-block text-[10px] font-black uppercase tracking-widest px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/70">
+                    {cancelSuccessData.order?.refundMethod === 'WALLET'
+                      ? 'Instant Refund Credited'
+                      : 'Refund Initiated'}
+                  </span>
+                  <h3 className="text-lg font-black text-slate-900 mt-2">Order Cancelled</h3>
+                  <p className="text-xs font-semibold text-slate-500 mt-1 leading-relaxed">
+                    {cancelSuccessData.message}
+                  </p>
+                </div>
+
+                <div className="rounded-2xl bg-[#f8faff] border border-slate-200/80 p-4 text-left space-y-2 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-500 font-semibold">Order ID</span>
+                    <span className="font-extrabold text-slate-900">
+                      #{cancelSuccessData.order?._id?.slice(-6).toUpperCase()}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-500 font-semibold">Refund Amount</span>
+                    <span className="font-black text-emerald-600 tabular-nums">
+                      ₹{cancelSuccessData.order?.refundAmount || getOrderRefundAmount(cancelTargetOrder)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-500 font-semibold">Refund Destination</span>
+                    <span className="font-extrabold text-slate-900">
+                      {cancelSuccessData.order?.refundMethod === 'WALLET'
+                        ? 'Zippy Wallet'
+                        : 'Original Payment Method'}
+                    </span>
+                  </div>
+                  {cancelSuccessData.walletBalance !== null &&
+                    cancelSuccessData.walletBalance !== undefined && (
+                      <div className="flex items-center justify-between pt-2 border-t border-slate-200/80">
+                        <span className="text-slate-600 font-bold">Updated Wallet Balance</span>
+                        <span className="font-black text-[#0b5cff] tabular-nums">
+                          ₹{cancelSuccessData.walletBalance}
+                        </span>
+                      </div>
+                    )}
+                  {cancelSuccessData.order?.refundId && (
+                    <div className="flex items-center justify-between">
+                      <span className="text-slate-500 font-semibold">Reference ID</span>
+                      <span className="font-mono text-[11px] font-bold text-slate-600">
+                        {cancelSuccessData.order.refundId}
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex gap-2.5 pt-1">
+                  {cancelSuccessData.order?.refundMethod === 'WALLET' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        closeCancelModal();
+                        setShowWalletModal(true);
+                      }}
+                      className="flex-1 py-3 rounded-2xl bg-[#eef4ff] hover:bg-blue-100 text-[#0b5cff] text-xs font-extrabold transition cursor-pointer"
+                    >
+                      View Wallet
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={closeCancelModal}
+                    className="flex-1 py-3 rounded-2xl bg-[#0b5cff] hover:bg-blue-700 text-white text-xs font-extrabold shadow-sm shadow-blue-500/25 transition cursor-pointer"
+                  >
+                    Done
+                  </button>
+                </div>
+              </div>
+            ) : (
+              (() => {
+                const refundAmt = getOrderRefundAmount(cancelTargetOrder);
+                const isRazorpayPaid = String(cancelTargetOrder.paymentId || '')
+                  .trim()
+                  .startsWith('pay_');
+
+                return (
+                  <>
+                    {/* Header */}
+                    <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between shrink-0">
+                      <div>
+                        <h3 className="text-base font-black text-slate-900">
+                          Cancel Order #{cancelTargetOrder._id?.slice(-6).toUpperCase()}
+                        </h3>
+                        <p className="text-[11px] font-semibold text-slate-500">
+                          100% Refundable Amount:{' '}
+                          <span className="text-emerald-600 font-black">₹{refundAmt}</span>
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={isCancelling}
+                        onClick={closeCancelModal}
+                        className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold flex items-center justify-center cursor-pointer disabled:opacity-50"
+                      >
+                        ×
+                      </button>
+                    </div>
+
+                    {/* Scrollable Body */}
+                    <div className="flex-1 overflow-y-auto overscroll-contain p-5 pb-8 sm:pb-5 space-y-5">
+                      {/* 1. Refund Destination Selection */}
+                      <div className="space-y-2.5">
+                        <div className="flex items-center justify-between">
+                          <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
+                            Where should we refund ₹{refundAmt}?
+                          </p>
+                        </div>
+
+                        {/* Option A: Zippy Wallet */}
+                        <button
+                          type="button"
+                          onClick={() => setSelectedRefundMethod('WALLET')}
+                          className={`w-full text-left rounded-2xl p-3.5 border-2 transition cursor-pointer ${
+                            selectedRefundMethod === 'WALLET'
+                              ? 'bg-[#f4f7ff] border-[#0b5cff] ring-2 ring-[#0b5cff]/10'
+                              : 'bg-white border-slate-200/80 hover:border-blue-200'
+                          }`}
+                        >
+                          <div className="flex items-start gap-3">
+                            <div
+                              className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 mt-0.5 ${
+                                selectedRefundMethod === 'WALLET'
+                                  ? 'border-[#0b5cff] bg-[#0b5cff]'
+                                  : 'border-slate-300 bg-white'
+                              }`}
+                            >
+                              {selectedRefundMethod === 'WALLET' && (
+                                <span className="w-2 h-2 rounded-full bg-white" />
+                              )}
+                            </div>
+
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-xs sm:text-sm font-black text-slate-900">
+                                  Zippy Wallet
+                                </span>
+                                <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">
+                                  Instant
+                                </span>
+                              </div>
+                              <p className="text-[11px] font-medium text-slate-500 mt-0.5 leading-snug">
+                                ₹{refundAmt} added immediately to your Zippy Wallet (Current: ₹{walletBalance} → New: ₹
+                                {Number(walletBalance) + refundAmt})
+                              </p>
+                            </div>
+                          </div>
+                        </button>
+
+                        {/* Option B: Original Payment Method */}
+                        <button
+                          type="button"
+                          onClick={() => setSelectedRefundMethod('ORIGINAL_PAYMENT')}
+                          className={`w-full text-left rounded-2xl p-3.5 border-2 transition cursor-pointer ${
+                            selectedRefundMethod === 'ORIGINAL_PAYMENT'
+                              ? 'bg-[#f4f7ff] border-[#0b5cff] ring-2 ring-[#0b5cff]/10'
+                              : 'bg-white border-slate-200/80 hover:border-blue-200'
+                          }`}
+                        >
+                          <div className="flex items-start gap-3">
+                            <div
+                              className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 mt-0.5 ${
+                                selectedRefundMethod === 'ORIGINAL_PAYMENT'
+                                  ? 'border-[#0b5cff] bg-[#0b5cff]'
+                                  : 'border-slate-300 bg-white'
+                              }`}
+                            >
+                              {selectedRefundMethod === 'ORIGINAL_PAYMENT' && (
+                                <span className="w-2 h-2 rounded-full bg-white" />
+                              )}
+                            </div>
+
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-xs sm:text-sm font-black text-slate-900">
+                                  Original Payment Method
+                                </span>
+                                <span className="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
+                                  {isRazorpayPaid ? '5–7 Days' : 'Wallet Instant'}
+                                </span>
+                              </div>
+                              <p className="text-[11px] font-medium text-slate-500 mt-0.5 leading-snug">
+                                {isRazorpayPaid
+                                  ? 'Refunded back to your original UPI, Card, or Bank account via Razorpay.'
+                                  : 'This order was paid via Zippy Wallet, so the amount returns instantly to your Wallet.'}
+                              </p>
+                            </div>
+                          </div>
+                        </button>
+                      </div>
+
+                      {/* 2. Reason Pills */}
+                      <div className="space-y-2">
+                        <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
+                          Reason for cancellation
+                        </p>
+                        <div className="flex flex-wrap gap-2">
+                          {CANCEL_REASONS.map((reason) => (
+                            <button
+                              key={reason}
+                              type="button"
+                              onClick={() => setSelectedCancelReason(reason)}
+                              className={`px-3 py-1.5 rounded-full text-[11px] font-bold border transition cursor-pointer ${
+                                selectedCancelReason === reason
+                                  ? 'bg-slate-900 text-white border-slate-900'
+                                  : 'bg-[#f8faff] text-slate-600 border-slate-200 hover:border-slate-300'
+                              }`}
+                            >
+                              {reason}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* Error Banner */}
+                      {cancelError && (
+                        <div className="rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs font-bold text-rose-700">
+                          {cancelError}
+                        </div>
+                      )}
+
+                      {/* Action Buttons */}
+                      <div className="flex gap-2.5 pt-1">
+                        <button
+                          type="button"
+                          disabled={isCancelling}
+                          onClick={closeCancelModal}
+                          className="flex-1 py-3 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-extrabold transition cursor-pointer disabled:opacity-50"
+                        >
+                          Keep Order
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isCancelling}
+                          onClick={handleConfirmCancelOrder}
+                          className="flex-[1.35] py-3 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-black shadow-sm shadow-rose-500/25 transition cursor-pointer disabled:opacity-60 flex items-center justify-center gap-2"
+                        >
+                          {isCancelling ? (
+                            <>
+                              <span className="w-3.5 h-3.5 rounded-full border-2 border-white/40 border-t-white animate-spin" />
+                              Processing Refund...
+                            </>
+                          ) : (
+                            `Confirm Cancel · ₹${refundAmt}`
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                  </>
+                );
+              })()
+            )}
           </div>
         </div>
       )}
@@ -13193,10 +13770,10 @@ function AccountView({
         >
           <div onClick={(e) => e.stopPropagation()} className="w-full max-w-sm bg-white rounded-3xl p-6 text-center shadow-2xl">
             <div className="w-12 h-12 rounded-2xl bg-amber-50 border border-amber-200/80 text-amber-500 flex items-center justify-center mx-auto mb-3">
-           <svg className="w-6 h-6" viewBox="0 0 24 24" fill="currentColor">
-             <path d="M3.5 18.5a1 1 0 001 1h15a1 1 0 001-1v-1.25H3.5v1.25zM2.6 8.2a1 1 0 011.58-.34l3.57 3.05 3.43-5.2a1 1 0 011.64 0l3.43 5.2 3.57-3.05a1 1 0 011.63.93l-1.35 7.21H3.9L2.55 8.79a1 1 0 01.05-.59z" />
-           </svg>
-         </div>
+              <svg className="w-6 h-6" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M3.5 18.5a1 1 0 001 1h15a1 1 0 001-1v-1.25H3.5v1.25zM2.6 8.2a1 1 0 011.58-.34l3.57 3.05 3.43-5.2a1 1 0 011.64 0l3.43 5.2 3.57-3.05a1 1 0 011.63.93l-1.35 7.21H3.9L2.55 8.79a1 1 0 01.05-.59z" />
+              </svg>
+            </div>
             <h3 className="text-lg font-black text-slate-900">Zippy Plus</h3>
             <p className="text-xs font-semibold text-slate-500 mt-1 mb-5">
               Zero delivery fees on all orders above ₹99, priority 10-minute dispatch, and exclusive member discounts.
