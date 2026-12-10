@@ -8765,6 +8765,7 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
           body: JSON.stringify({
             customerName: selectedAddress.fullName || user.name,
             customerId: checkoutUserId,
+            customerEmail: user?.email || '',
             totalAmount: finalAmount,
             cart: cart,
             deliveryAddress: selectedAddress,
@@ -8864,6 +8865,7 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
               body: JSON.stringify({
                 customerName: selectedAddress.fullName || user.name,
                 customerId: checkoutUserId,
+                customerEmail: user?.email || '',
                 totalAmount: finalAmount,
                 cart: cart,
                 deliveryAddress: selectedAddress,
