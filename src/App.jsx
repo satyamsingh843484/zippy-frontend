@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { signInWithGoogle, logoutFirebase } from "./firebase";
 import { io } from 'socket.io-client';
+import AdminPromotionsPanel from './AdminPromotionsPanel';
 const HOST = window.location.hostname;
 const API_URL = `https://zippy-backend-vc4w.onrender.com/api`;
 const socket = io(`https://zippy-backend-vc4w.onrender.com`); // <--- YAHAN ADD HOGA SOCKET CONNECTION
@@ -605,6 +606,17 @@ function SellerDashboard({ user, onLogout }) {
       const formData = new FormData();
       formData.append('title', newProduct.title);
       formData.append('price', newProduct.price);
+      if (newProduct.mrp) formData.append('mrp', newProduct.mrp);
+ formData.append('actorSellerId', user?.email || user?._id || '');
+ formData.append('actorRole', user?.role || 'seller');
+ if (newProduct.discountActive && Number(newProduct.discountValue) > 0) {
+   formData.append('discountActive', 'true');
+   formData.append('discountType', newProduct.discountType || 'PERCENTAGE');
+   formData.append('discountValue', String(newProduct.discountValue));
+   if (newProduct.discountStartsAt) formData.append('discountStartsAt', newProduct.discountStartsAt);
+   if (newProduct.discountEndsAt) formData.append('discountEndsAt', newProduct.discountEndsAt);
+   if (newProduct.discountBadge) formData.append('discountBadge', newProduct.discountBadge);
+ }
       formData.append('category', newProduct.category);
       formData.append('file', newProduct.file);
       formData.append('sellerId', user.id);
@@ -668,6 +680,31 @@ function SellerDashboard({ user, onLogout }) {
   const handleEditClick = (product) => {
     setEditingProduct(product);
   };
+  const handleDeactivateDiscount = async (product) => {
+ try {
+   const res = await fetch(
+     `${API_URL}/products/${product._id || product.id}/discount/deactivate`,
+     {
+       method: 'PATCH',
+       headers: { 'Content-Type': 'application/json' },
+       body: JSON.stringify({
+         actorSellerId: user?.email || user?._id || product.sellerId,
+         actorRole: user?.role || 'seller',
+       }),
+     }
+   );
+   const data = await res.json().catch(() => ({}));
+   if (!res.ok) {
+     showToast(data.message || 'Could not deactivate discount', 'error');
+     return;
+   }
+   showToast('Seller discount deactivated', 'success');
+   loadData();
+ } catch (err) {
+   console.error(err);
+   showToast('Network error deactivating discount', 'error');
+ }
+};
   const handleEditCouponClick = (coupon) => {
     const toDateInput = (val) => {
       if (!val) return '';
@@ -855,6 +892,7 @@ function SellerDashboard({ user, onLogout }) {
       {editingProduct && (
         <EditProductModal
           product={editingProduct}
+          user={user}
           onClose={() => {
             setEditingProduct(null);
             loadData();
@@ -1406,7 +1444,71 @@ function SellerDashboard({ user, onLogout }) {
                           </div>
 
                           <h4 className="font-black text-sm text-gray-900 truncate">{p.title}</h4>
-                          <p className="text-[#0b5cff] font-black text-lg mt-0.5 mb-3">₹{p.price}</p>
+                          {(() => {
+                         const finalP = Number(p.finalPrice ?? p.price ?? 0);
+                         const mrpP = Math.max(finalP, Number(p.mrp ?? finalP));
+                         const offPct = Number(p.discountPercent || 0);
+                         const sd = p.sellerDiscount || {};
+                         const approval = sd.approvalStatus || 'NONE';
+                         const sdExpired = Boolean(p.pricing?.sellerDiscountExpired);
+                         const sdLive = Boolean(p.pricing?.sellerDiscountActive);
+
+                         return (
+                           <div className="mt-1 mb-3 space-y-1.5">
+                             <div className="flex items-baseline gap-1.5 flex-wrap">
+                               <span className="text-[#0b5cff] font-black text-lg">₹{finalP}</span>
+                               {mrpP > finalP && (
+                                 <span className="text-xs font-bold text-gray-400 line-through">
+                                   ₹{mrpP}
+                                 </span>
+                               )}
+                               {offPct > 0 && (
+                                 <span className="text-[10px] font-black text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded-full">
+                                   {offPct}% OFF
+                                 </span>
+                               )}
+                             </div>
+
+                             {(sd.isActive || approval === 'PENDING' || approval === 'REJECTED') && (
+                               <div className="flex items-center justify-between gap-1.5 flex-wrap">
+                                 <span
+                                   className={`text-[10px] font-black px-2 py-0.5 rounded-full border ${
+                                     sdExpired
+                                       ? 'bg-gray-100 text-gray-500 border-gray-200'
+                                       : approval === 'PENDING'
+                                       ? 'bg-amber-50 text-amber-700 border-amber-200'
+                                       : approval === 'REJECTED'
+                                       ? 'bg-rose-50 text-rose-600 border-rose-200'
+                                       : sdLive
+                                       ? 'bg-blue-50 text-[#0b5cff] border-blue-200'
+                                       : 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                                   }`}
+                                 >
+                                   {sdExpired
+                                     ? 'Deal Expired'
+                                     : approval === 'PENDING'
+                                     ? 'Pending Approval'
+                                     : approval === 'REJECTED'
+                                     ? 'Deal Rejected'
+                                     : sdLive
+                                     ? `Deal Live (-${sd.discountType === 'FLAT' ? `₹${sd.discountValue}` : `${sd.discountValue}%`})`
+                                     : 'Scheduled Deal'}
+                                 </span>
+
+                                 {sd.isActive && (
+                                   <button
+                                     type="button"
+                                     onClick={() => handleDeactivateDiscount(p)}
+                                     className="text-[10px] font-black text-rose-500 hover:text-rose-700 cursor-pointer"
+                                   >
+                                     Stop Deal
+                                   </button>
+                                 )}
+                               </div>
+                             )}
+                           </div>
+                         );
+                       })()}
                         </div>
 
                         <div className="space-y-2.5 mt-auto">
@@ -1864,7 +1966,7 @@ function SellerDashboard({ user, onLogout }) {
               <div className="bg-gradient-to-r from-gray-900 to-[#0b5cff] px-6 py-5">
                 <h3 className="font-black text-white text-lg">Publish New Product</h3>
                 <p className="text-xs font-semibold text-blue-100/80 mt-0.5">
-                  Items go live immediately on the Zippy customer storefront.
+                  Set real MRP, selling price, and optional scheduled store discounts.
                 </p>
               </div>
 
@@ -1883,7 +1985,7 @@ function SellerDashboard({ user, onLogout }) {
                   />
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div>
                     <label className="block text-[11px] font-black text-gray-400 mb-1.5 uppercase tracking-wider">
                       Category
@@ -1901,17 +2003,149 @@ function SellerDashboard({ user, onLogout }) {
 
                   <div>
                     <label className="block text-[11px] font-black text-gray-400 mb-1.5 uppercase tracking-wider">
-                      Price (₹)
+                      MRP (₹)
+                    </label>
+                    <input
+                      type="number"
+                      min="1"
+                      value={newProduct.mrp || ''}
+                      onChange={(e) => setNewProduct({ ...newProduct, mrp: e.target.value })}
+                      placeholder="e.g. 220"
+                      className="w-full h-12 bg-[#f6f7fb] border border-gray-200 px-4 rounded-xl font-bold text-sm text-gray-800 focus:border-[#0b5cff] focus:bg-white focus:ring-2 focus:ring-blue-100 focus:outline-none transition-all"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-black text-gray-400 mb-1.5 uppercase tracking-wider">
+                      Selling Price (₹)
                     </label>
                     <input
                       type="number"
                       required
+                      min="1"
                       value={newProduct.price}
                       onChange={(e) => setNewProduct({ ...newProduct, price: e.target.value })}
-                      placeholder="0.00"
-                      className="w-full h-12 bg-[#f6f7fb] border border-gray-200 px-4 rounded-xl font-bold text-sm text-gray-800 focus:border-[#0b5cff] focus:bg-white focus:ring-2 focus:ring-blue-100 focus:outline-none transition-all"
+                      placeholder="e.g. 186"
+                      className="w-full h-12 bg-[#f6f7fb] border border-gray-200 px-4 rounded-xl font-bold text-sm text-[#0b5cff] focus:border-[#0b5cff] focus:bg-white focus:ring-2 focus:ring-blue-100 focus:outline-none transition-all"
                     />
                   </div>
+                </div>
+
+                {/* OPTIONAL SCHEDULED SELLER DISCOUNT */}
+                <div className="rounded-2xl bg-[#f8faff] border border-blue-100 p-4 space-y-3.5">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <p className="text-xs font-black text-gray-900">
+                        Add Scheduled Seller Discount (Optional)
+                      </p>
+                      <p className="text-[11px] font-semibold text-gray-500">
+                        Submitted for Admin approval before going live on the storefront.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setNewProduct((prev) => ({
+                          ...prev,
+                          discountActive: !prev.discountActive,
+                          discountType: prev.discountType || 'PERCENTAGE',
+                        }))
+                      }
+                      className={`relative w-11 h-6 rounded-full p-0.5 transition-colors cursor-pointer shrink-0 ${
+                        newProduct.discountActive ? 'bg-[#0b5cff]' : 'bg-gray-300'
+                      }`}
+                    >
+                      <span
+                        className={`block w-5 h-5 rounded-full bg-white shadow-xs transition-transform ${
+                          newProduct.discountActive ? 'translate-x-5' : 'translate-x-0'
+                        }`}
+                      />
+                    </button>
+                  </div>
+
+                  {newProduct.discountActive && (
+                    <div className="space-y-3 pt-2 border-t border-blue-100">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                          <label className="block text-[10px] font-black text-gray-400 uppercase mb-1">
+                            Discount Type
+                          </label>
+                          <select
+                            value={newProduct.discountType || 'PERCENTAGE'}
+                            onChange={(e) =>
+                              setNewProduct({ ...newProduct, discountType: e.target.value })
+                            }
+                            className="w-full h-10 bg-white border border-gray-200 px-3 rounded-xl font-bold text-xs text-gray-800 outline-none"
+                          >
+                            <option value="PERCENTAGE">Percentage (%)</option>
+                            <option value="FLAT">Flat (₹)</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-black text-gray-400 uppercase mb-1">
+                            {(newProduct.discountType || 'PERCENTAGE') === 'FLAT'
+                              ? 'Discount (₹)'
+                              : 'Discount (%)'}
+                          </label>
+                          <input
+                            type="number"
+                            min="1"
+                            max={(newProduct.discountType || 'PERCENTAGE') === 'PERCENTAGE' ? '95' : undefined}
+                            value={newProduct.discountValue || ''}
+                            onChange={(e) =>
+                              setNewProduct({ ...newProduct, discountValue: e.target.value })
+                            }
+                            placeholder="e.g. 10"
+                            className="w-full h-10 bg-white border border-gray-200 px-3 rounded-xl font-black text-xs text-gray-900 outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-black text-gray-400 uppercase mb-1">
+                            Offer Badge
+                          </label>
+                          <input
+                            type="text"
+                            maxLength={28}
+                            value={newProduct.discountBadge || ''}
+                            onChange={(e) =>
+                              setNewProduct({ ...newProduct, discountBadge: e.target.value })
+                            }
+                            placeholder="e.g. LAUNCH DEAL"
+                            className="w-full h-10 bg-white border border-gray-200 px-3 rounded-xl font-bold text-xs text-gray-800 outline-none"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-[10px] font-black text-gray-400 uppercase mb-1">
+                            Start Date
+                          </label>
+                          <input
+                            type="date"
+                            value={newProduct.discountStartsAt || ''}
+                            onChange={(e) =>
+                              setNewProduct({ ...newProduct, discountStartsAt: e.target.value })
+                            }
+                            className="w-full h-10 bg-white border border-gray-200 px-3 rounded-xl font-bold text-xs text-gray-800 outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-black text-gray-400 uppercase mb-1">
+                            End Date
+                          </label>
+                          <input
+                            type="date"
+                            value={newProduct.discountEndsAt || ''}
+                            onChange={(e) =>
+                              setNewProduct({ ...newProduct, discountEndsAt: e.target.value })
+                            }
+                            className="w-full h-10 bg-white border border-gray-200 px-3 rounded-xl font-bold text-xs text-gray-800 outline-none"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 <div>
@@ -1943,29 +2177,62 @@ function SellerDashboard({ user, onLogout }) {
               <p className="text-[11px] font-black text-gray-400 uppercase tracking-widest mb-4">
                 Live Storefront Preview
               </p>
-              <div className="bg-[#fafafc] rounded-2xl border border-gray-200/80 p-4">
-                <div className="relative h-44 w-full bg-white rounded-xl flex items-center justify-center mb-3 p-3 border border-gray-100 overflow-hidden">
-                  <span className="absolute top-2 left-2 text-[10px] font-black bg-blue-50 text-[#0b5cff] px-2.5 py-0.5 rounded-full">
-                    {newProduct.category}
-                  </span>
-                  {previewUrl ? (
-                    <img src={previewUrl} alt="Preview" className="max-h-full max-w-full object-contain" />
-                  ) : (
-                    <span className="text-xs font-bold text-gray-300">Image preview</span>
-                  )}
-                </div>
-                <h4 className="font-black text-base text-gray-900 truncate">
-                  {newProduct.title || 'Product Name'}
-                </h4>
-                <div className="flex items-center justify-between mt-2">
-                  <p className="text-[#0b5cff] font-black text-xl">
-                    ₹{newProduct.price || '0'}
-                  </p>
-                  <span className="bg-[#0b5cff] text-white text-[11px] font-black px-3.5 py-1.5 rounded-lg">
-                    ADD
-                  </span>
-                </div>
-              </div>
+              {(() => {
+                const sell = Number(newProduct.price) || 0;
+                const mrp = Math.max(sell, Number(newProduct.mrp) || sell);
+                let finalP = sell;
+                if (newProduct.discountActive && Number(newProduct.discountValue) > 0 && sell > 0) {
+                  finalP =
+                    (newProduct.discountType || 'PERCENTAGE') === 'FLAT'
+                      ? Math.max(1, Math.round(sell - Number(newProduct.discountValue)))
+                      : Math.max(
+                          1,
+                          Math.round(sell - (sell * Math.min(95, Number(newProduct.discountValue))) / 100)
+                        );
+                }
+                const pctOff = mrp > 0 && finalP < mrp ? Math.round(((mrp - finalP) / mrp) * 100) : 0;
+
+                return (
+                  <div className="bg-[#fafafc] rounded-2xl border border-gray-200/80 p-4">
+                    <div className="relative h-44 w-full bg-white rounded-xl flex items-center justify-center mb-3 p-3 border border-gray-100 overflow-hidden">
+                      <span className="absolute top-2 left-2 text-[10px] font-black bg-blue-50 text-[#0b5cff] px-2.5 py-0.5 rounded-full">
+                        {newProduct.category}
+                      </span>
+                      {newProduct.discountActive && newProduct.discountBadge && (
+                        <span className="absolute bottom-2 left-2 text-[10px] font-black bg-amber-500 text-white px-2 py-0.5 rounded-full">
+                          {newProduct.discountBadge}
+                        </span>
+                      )}
+                      {previewUrl ? (
+                        <img src={previewUrl} alt="Preview" className="max-h-full max-w-full object-contain" />
+                      ) : (
+                        <span className="text-xs font-bold text-gray-300">Image preview</span>
+                      )}
+                    </div>
+                    <h4 className="font-black text-base text-gray-900 truncate">
+                      {newProduct.title || 'Product Name'}
+                    </h4>
+                    <div className="flex items-center justify-between mt-2">
+                      <div>
+                        <div className="flex items-baseline gap-1.5">
+                          <p className="text-[#0b5cff] font-black text-xl">₹{finalP || '0'}</p>
+                          {mrp > finalP && (
+                            <span className="text-xs font-bold text-gray-400 line-through">₹{mrp}</span>
+                          )}
+                        </div>
+                        {pctOff > 0 && (
+                          <p className="text-[11px] font-extrabold text-[#0b5cff]">
+                            {pctOff}% OFF on MRP
+                          </p>
+                        )}
+                      </div>
+                      <span className="bg-[#0b5cff] text-white text-[11px] font-black px-3.5 py-1.5 rounded-lg">
+                        ADD
+                      </span>
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           </div>
         )}
@@ -4556,11 +4823,43 @@ const filteredProducts = activeTheme === 'All'
   const qty = cartItem ? cartItem.quantity || 0 : 0;
   const isWishlisted = wishlist.includes(id);
   const ratingInfo = getProductRating(p);
-  const mrp = p.mrp || Math.round(Number(p.price) * 1.15);
+
+  const pricingObj = p.pricing || {};
+  const nowTs = Date.now();
+  const isNotExpired = (endsAt) => {
+    if (!endsAt) return true;
+    const t = new Date(endsAt).getTime();
+    return Number.isNaN(t) || t > nowTs;
+  };
+
+  const activeOffers = (pricingObj.applicableOffers || []).filter((o) =>
+    isNotExpired(o.endsAt)
+  );
+  const topOffer = activeOffers[0] || null;
+  const pricePromoExpired =
+    pricingObj.activeOffer?.endsAt &&
+    !isNotExpired(pricingObj.activeOffer.endsAt) &&
+    !['BOGO', 'FREE_DELIVERY'].includes(pricingObj.activeOffer.type);
+
+  const sellingPrice = Math.max(
+    0,
+    Math.round(Number(p.sellingPrice ?? p.basePrice ?? p.price ?? 0))
+  );
+  const displayPrice = pricePromoExpired
+    ? sellingPrice
+    : Math.max(0, Math.round(Number(p.finalPrice ?? p.price ?? 0)));
+  const mrp = Math.max(displayPrice, Math.round(Number(p.mrp ?? displayPrice)));
   const discount =
-    mrp > Number(p.price)
-      ? Math.round(((mrp - Number(p.price)) / mrp) * 100)
-      : 0;
+    mrp > displayPrice ? Math.round(((mrp - displayPrice) / mrp) * 100) : 0;
+
+  const cartPayload = {
+    ...p,
+    mrp,
+    sellingPrice,
+    price: displayPrice,
+    finalPrice: displayPrice,
+    discountPercent: discount,
+  };
 
   return (
     <div
@@ -4589,20 +4888,38 @@ const filteredProducts = activeTheme === 'All'
           />
         </div>
 
+        {!isOutOfStock && topOffer?.badge && (
+          <span
+            className={`absolute top-2 left-2 z-10 text-white text-[9px] font-black uppercase tracking-wide px-2 py-0.5 rounded-md shadow-xs max-w-[68%] truncate ${
+              topOffer.type === 'FLASH_SALE'
+                ? 'bg-rose-600'
+                : topOffer.type === 'BOGO'
+                ? 'bg-purple-600'
+                : topOffer.type === 'FESTIVAL_SALE'
+                ? 'bg-amber-500'
+                : topOffer.type === 'FREE_DELIVERY'
+                ? 'bg-emerald-600'
+                : 'bg-[#0b5cff]'
+            }`}
+          >
+            {topOffer.badge}
+          </span>
+        )}
+
         {isOutOfStock && (
-  <div className="absolute inset-0 z-10 rounded-t-2xl overflow-hidden flex items-center justify-center pointer-events-none bg-white/15 backdrop-blur-[1px]">
-    <div className="-rotate-12 border-2 border-rose-600/95 rounded-md p-0.5 bg-white/85 shadow-[0_8px_20px_rgba(225,29,72,0.18)]">
-      <div className="border border-dashed border-rose-500/90 rounded-[3px] px-2.5 py-1 text-center">
-        <span className="block text-rose-600 font-black text-[10px] sm:text-xs tracking-[0.16em] uppercase leading-none whitespace-nowrap">
-          OUT OF STOCK
-        </span>
-        <span className="block text-[7px] font-extrabold text-rose-500 tracking-[0.18em] uppercase mt-0.5 whitespace-nowrap">
-          RESTOCKING SOON
-        </span>
-      </div>
-    </div>
-  </div>
-)}
+          <div className="absolute inset-0 z-10 rounded-t-2xl overflow-hidden flex items-center justify-center pointer-events-none bg-white/15 backdrop-blur-[1px]">
+            <div className="-rotate-12 border-2 border-rose-600/95 rounded-md p-0.5 bg-white/85 shadow-[0_8px_20px_rgba(225,29,72,0.18)]">
+              <div className="border border-dashed border-rose-500/90 rounded-[3px] px-2.5 py-1 text-center">
+                <span className="block text-rose-600 font-black text-[10px] sm:text-xs tracking-[0.16em] uppercase leading-none whitespace-nowrap">
+                  OUT OF STOCK
+                </span>
+                <span className="block text-[7px] font-extrabold text-rose-500 tracking-[0.18em] uppercase mt-0.5 whitespace-nowrap">
+                  RESTOCKING SOON
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
 
         <button
           type="button"
@@ -4664,7 +4981,7 @@ const filteredProducts = activeTheme === 'All'
               <span className="text-xs font-black">{qty}</span>
               <button
                 type="button"
-                onClick={() => addToCart(p)}
+                onClick={() => addToCart(cartPayload)}
                 className="w-5 h-full flex items-center justify-center text-sm font-black hover:opacity-80 cursor-pointer"
               >
                 +
@@ -4673,7 +4990,7 @@ const filteredProducts = activeTheme === 'All'
           ) : (
             <button
               type="button"
-              onClick={() => addToCart(p)}
+              onClick={() => addToCart(cartPayload)}
               className="h-8 min-w-[66px] px-3.5 rounded-xl bg-white hover:bg-[#f4f7fc] border-[1.5px] border-[#0b5cff] text-[#0b5cff] font-extrabold text-xs tracking-wide shadow-[0_6px_14px_rgba(11,92,255,0.18)] active:scale-95 transition cursor-pointer"
             >
               ADD
@@ -4689,7 +5006,7 @@ const filteredProducts = activeTheme === 'All'
 
         <div className="flex items-baseline gap-1.5">
           <span className={`text-sm md:text-base font-black leading-none ${isOutOfStock ? 'text-gray-400' : 'text-gray-900'}`}>
-            ₹{p.price}
+            ₹{displayPrice}
           </span>
           {discount > 0 && (
             <span className="text-[11px] text-gray-400 line-through font-bold leading-none">
@@ -5775,10 +6092,38 @@ function ProductDetailView({
   const cartItem = cart.find(item => (item._id || item.id) === productId);
   const currentQty = cartItem ? cartItem.quantity : 0;
 
-  const inrPrice = Number(liveProduct.price).toFixed(0);
-  const mrp = (Number(liveProduct.price) * 1.15).toFixed(0);
-  const savings = Math.max(0, Number(mrp) - Number(inrPrice));
-  const discountPct = Number(mrp) > 0 ? Math.round((savings / Number(mrp)) * 100) : 0;
+  const pricingObj = liveProduct.pricing || {};
+const nowTs = Date.now();
+const isNotExpired = (endsAt) => {
+  if (!endsAt) return true;
+  const t = new Date(endsAt).getTime();
+  return Number.isNaN(t) || t > nowTs;
+};
+
+const activeApplicableOffers = (pricingObj.applicableOffers || []).filter((o) =>
+  isNotExpired(o.endsAt)
+);
+const activeOffer = activeApplicableOffers[0] || null;
+const activeLiveCoupons = liveCoupons.filter((c) => isNotExpired(c.expiresAt));
+
+const winningPriceExpired =
+  pricingObj.activeOffer?.endsAt &&
+  !isNotExpired(pricingObj.activeOffer.endsAt) &&
+  !['BOGO', 'FREE_DELIVERY'].includes(pricingObj.activeOffer.type);
+
+const rawSelling = Math.max(
+  0,
+  Math.round(Number(liveProduct.sellingPrice ?? liveProduct.basePrice ?? liveProduct.price ?? 0))
+);
+const rawFinal = winningPriceExpired
+  ? rawSelling
+  : Math.max(0, Math.round(Number(liveProduct.finalPrice ?? liveProduct.price ?? 0)));
+const rawMrp = Math.max(rawFinal, Math.round(Number(liveProduct.mrp ?? rawFinal)));
+
+const inrPrice = String(rawFinal);
+const mrp = String(rawMrp);
+const savings = Math.max(0, rawMrp - rawFinal);
+const discountPct = rawMrp > 0 && savings > 0 ? Math.round((savings / rawMrp) * 100) : 0;
 
   const totalReviews = reviews.length;
   const avgRating = totalReviews > 0
@@ -6122,21 +6467,38 @@ function ProductDetailView({
                 onClick={() => setIsZoomOpen(true)}
                 className="relative bg-white rounded-3xl border border-gray-200/80 shadow-xs p-5 sm:p-7 flex items-center justify-center w-full flex-1 min-h-[290px] sm:min-h-[360px] max-h-[430px] overflow-hidden cursor-zoom-in group"
               >
-                <div className="absolute top-3.5 left-3.5 flex items-center gap-1.5 z-10">
-                  {!isOutOfStock && discountPct > 0 && (
-                    <span className="bg-[#0b5cff] text-white text-[11px] font-bold px-2.5 py-1 rounded-lg shadow-xs">
-                      {discountPct}% OFF
-                    </span>
-                  )}
-                  {!isOutOfStock && (
-                    <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold px-2.5 py-1 rounded-lg flex items-center gap-1">
-                      <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
-                      </svg>
-                      10 MINS
-                    </span>
-                  )}
-                </div>
+                <div className="absolute top-3.5 left-3.5 flex flex-wrap items-center gap-1.5 z-10 max-w-[85%]">
+               {!isOutOfStock && discountPct > 0 && (
+                 <span className="bg-[#0b5cff] text-white text-[11px] font-bold px-2.5 py-1 rounded-lg shadow-xs">
+                   {discountPct}% OFF
+                 </span>
+               )}
+               {!isOutOfStock && activeOffer?.badge && (
+                 <span
+                   className={`text-white text-[10px] font-black uppercase tracking-wide px-2.5 py-1 rounded-lg shadow-xs ${
+                     activeOffer.type === 'FLASH_SALE'
+                       ? 'bg-rose-600'
+                       : activeOffer.type === 'BOGO'
+                       ? 'bg-purple-600'
+                       : activeOffer.type === 'FESTIVAL_SALE'
+                       ? 'bg-amber-500'
+                       : activeOffer.type === 'FREE_DELIVERY'
+                       ? 'bg-emerald-600'
+                       : 'bg-indigo-600'
+                   }`}
+                 >
+                   {activeOffer.badge}
+                 </span>
+               )}
+               {!isOutOfStock && (
+                 <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold px-2.5 py-1 rounded-lg flex items-center gap-1">
+                   <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                     <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+                   </svg>
+                   10 MINS
+                 </span>
+               )}
+             </div>
 
                 {/* IMAGE INDEX COUNTER */}
                 <span className="absolute bottom-3.5 left-3.5 z-20 text-[10px] font-bold text-gray-500 bg-gray-100/95 px-2 py-1 rounded-lg">
@@ -6295,7 +6657,9 @@ function ProductDetailView({
                     <span className={`font-extrabold text-3xl ${isOutOfStock ? 'text-gray-400' : 'text-gray-900'}`}>
                       ₹{inrPrice}
                     </span>
-                    <span className="text-sm text-gray-400 font-semibold line-through">MRP ₹{mrp}</span>
+                    {savings > 0 && (
+                   <span className="text-sm text-gray-400 font-semibold line-through">MRP ₹{mrp}</span>
+                 )}
                   </div>
                   <p className="text-[11px] text-gray-400 font-medium mt-0.5">Inclusive of all taxes</p>
                 </div>
@@ -6306,57 +6670,105 @@ function ProductDetailView({
                 )}
               </div>
 
-              {liveCoupons.length > 0 && (
-                <div className="mt-4 pt-3.5 border-t border-gray-100">
-                  <div className="flex items-center gap-2 overflow-x-auto hide-scroll pb-0.5">
-                    <span className="flex items-center gap-1 text-[11px] font-bold text-gray-500 uppercase tracking-wider shrink-0">
-                      <svg className="w-3.5 h-3.5 text-[#0b5cff]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z" />
-                      </svg>
-                      Offers
-                    </span>
-                    {liveCoupons.map((c) => {
-                      const label =
-                        c.description ||
-                        (c.discountType === 'FREE_DELIVERY'
-                          ? 'Free Delivery'
-                          : c.discountType === 'PERCENT'
-                          ? `${c.discountValue}% off`
-                          : `₹${c.discountValue} off`);
-                      const isUsed = Boolean(c.alreadyUsed);
-
-                      return (
-                        <button
-                          key={c._id || c.code}
-                          type="button"
-                          disabled={isUsed}
-                          onClick={() => copyCoupon(c.code)}
-                          className={`flex items-center gap-1.5 border border-dashed px-2.5 py-1.5 rounded-lg text-xs transition shrink-0 ${
-                            isUsed
-                              ? 'bg-gray-100 border-gray-200 text-gray-400 cursor-not-allowed opacity-70'
-                              : 'bg-gray-50 hover:bg-blue-50 border-gray-300 hover:border-[#0b5cff] cursor-pointer'
-                          }`}
+              {(activeApplicableOffers.length > 0 || activeLiveCoupons.length > 0) && (
+                <div className="mt-4 pt-3.5 border-t border-gray-100 space-y-2.5">
+                  {/* Active Product / Platform / BOGO / Free-Delivery Offers */}
+                  {activeApplicableOffers.length > 0 && (
+                    <div className="space-y-1.5">
+                      {activeApplicableOffers.map((offer) => (
+                        <div
+                          key={offer.id || offer.title}
+                          className="rounded-xl bg-[#f4f7ff] border border-blue-100 px-3 py-2 flex items-center justify-between gap-2"
                         >
-                          <span className={`font-bold ${isUsed ? 'text-gray-400 line-through' : 'text-[#0b5cff]'}`}>
-                            {c.code}
-                          </span>
-                          <span className="text-gray-500 font-medium">
-                            {isUsed ? 'Already used' : label}
-                          </span>
-                          {!isUsed &&
-                            (copiedCode === c.code ? (
-                              <svg className="w-3.5 h-3.5 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                                <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                              </svg>
-                            ) : (
-                              <svg className="w-3.5 h-3.5 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                                <path strokeLinecap="round" strokeLinejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
-                              </svg>
-                            ))}
-                        </button>
-                      );
-                    })}
-                  </div>
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span
+                              className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-md text-white shrink-0 ${
+                                offer.type === 'FLASH_SALE'
+                                  ? 'bg-rose-600'
+                                  : offer.type === 'BOGO'
+                                  ? 'bg-purple-600'
+                                  : offer.type === 'FESTIVAL_SALE'
+                                  ? 'bg-amber-500'
+                                  : offer.type === 'FREE_DELIVERY'
+                                  ? 'bg-emerald-600'
+                                  : 'bg-[#0b5cff]'
+                              }`}
+                            >
+                              {offer.badge}
+                            </span>
+                            <div className="min-w-0">
+                              <p className="text-xs font-extrabold text-gray-900 truncate">
+                                {offer.title}
+                              </p>
+                              {offer.description && (
+                                <p className="text-[11px] font-medium text-gray-500 truncate">
+                                  {offer.description}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                          {offer.endsAt && (
+                            <span className="text-[10px] font-bold text-gray-400 shrink-0">
+                              Ends {new Date(offer.endsAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
+                            </span>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Active Checkout Coupons */}
+                  {activeLiveCoupons.length > 0 && (
+                    <div className="flex items-center gap-2 overflow-x-auto hide-scroll pb-0.5">
+                      <span className="flex items-center gap-1 text-[11px] font-bold text-gray-500 uppercase tracking-wider shrink-0">
+                        <svg className="w-3.5 h-3.5 text-[#0b5cff]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z" />
+                        </svg>
+                        Coupons
+                      </span>
+                      {activeLiveCoupons.map((c) => {
+                        const label =
+                          c.description ||
+                          (c.discountType === 'FREE_DELIVERY'
+                            ? 'Free Delivery'
+                            : c.discountType === 'PERCENT'
+                            ? `${c.discountValue}% off`
+                            : `₹${c.discountValue} off`);
+                        const isUsed = Boolean(c.alreadyUsed);
+
+                        return (
+                          <button
+                            key={c._id || c.code}
+                            type="button"
+                            disabled={isUsed}
+                            onClick={() => copyCoupon(c.code)}
+                            className={`flex items-center gap-1.5 border border-dashed px-2.5 py-1.5 rounded-lg text-xs transition shrink-0 ${
+                              isUsed
+                                ? 'bg-gray-100 border-gray-200 text-gray-400 cursor-not-allowed opacity-70'
+                                : 'bg-gray-50 hover:bg-blue-50 border-gray-300 hover:border-[#0b5cff] cursor-pointer'
+                            }`}
+                          >
+                            <span className={`font-bold ${isUsed ? 'text-gray-400 line-through' : 'text-[#0b5cff]'}`}>
+                              {c.code}
+                            </span>
+                            <span className="text-gray-500 font-medium">
+                              {isUsed ? 'Already used' : label}
+                            </span>
+                            {!isUsed &&
+                              (copiedCode === c.code ? (
+                                <svg className="w-3.5 h-3.5 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                                  <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                                </svg>
+                              ) : (
+                                <svg className="w-3.5 h-3.5 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                                  <path strokeLinecap="round" strokeLinejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                                </svg>
+                              ))}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -7144,99 +7556,484 @@ function ProductDetailView({
 }
 
 // Component for the Edit Product Modal (Popup Form)
-function EditProductModal({ product, onClose }) {
-  // Store the form input values
+function EditProductModal({ product, user, onClose }) {
+  const initialBasePrice = Math.round(
+    Number(product.basePrice ?? product.sellingPrice ?? product.price ?? 0)
+  );
+  const initialMrp = Math.max(
+    initialBasePrice,
+    Math.round(Number(product.mrp ?? initialBasePrice))
+  );
+  const sd = product.sellerDiscount || {};
+
+  const toDateInput = (val) => {
+    if (!val) return '';
+    const d = new Date(val);
+    return Number.isNaN(d.getTime()) ? '' : d.toISOString().split('T')[0];
+  };
+
+  const computeDiscounted = (sell, type, val) => {
+    const s = Number(sell) || 0;
+    const v = Number(val) || 0;
+    if (s <= 0 || v <= 0) return s > 0 ? String(s) : '';
+    if (type === 'FLAT') return String(Math.max(1, Math.round(s - v)));
+    return String(Math.max(1, Math.round(s - (s * Math.min(95, v)) / 100)));
+  };
+
   const [formData, setFormData] = useState({
-    title: product.title,
-    price: product.price,
-    category: product.category,
+    title: product.title || '',
+    mrp: String(initialMrp),
+    price: String(initialBasePrice),
+    category: product.category || 'Grocery',
+    discountActive: Boolean(sd.isActive && Number(sd.discountValue || 0) > 0),
+    discountType: sd.discountType === 'FLAT' ? 'FLAT' : 'PERCENTAGE',
+    discountValue: sd.discountValue ? String(sd.discountValue) : '',
+    discountedPrice:
+      sd.discountedPrice && sd.isActive
+        ? String(sd.discountedPrice)
+        : computeDiscounted(
+            initialBasePrice,
+            sd.discountType === 'FLAT' ? 'FLAT' : 'PERCENTAGE',
+            sd.discountValue || 0
+          ),
+    discountBadge: sd.badgeLabel || '',
+    discountStartsAt: toDateInput(sd.startsAt),
+    discountEndsAt: toDateInput(sd.endsAt),
   });
+
   const [file, setFile] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [deactivating, setDeactivating] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
 
-  // Update state when user types in the text fields
-  const handleChange = (e) => {
-    setFormData({ ...formData, [e.target.name]: e.target.value });
+  const handleFieldChange = (name, value) => {
+    setErrorMsg('');
+    setFormData((prev) => {
+      const next = { ...prev, [name]: value };
+      const sell = Number(next.price) || 0;
+
+      if (name === 'price' || name === 'discountType' || name === 'discountValue') {
+        if (next.discountActive && Number(next.discountValue) > 0 && sell > 0) {
+          next.discountedPrice = computeDiscounted(sell, next.discountType, next.discountValue);
+        } else {
+          next.discountedPrice = sell > 0 ? String(sell) : '';
+        }
+      } else if (name === 'discountedPrice' && sell > 0) {
+        const target = Number(value);
+        if (Number.isFinite(target) && target > 0 && target < sell) {
+          next.discountValue =
+            next.discountType === 'FLAT'
+              ? String(Math.round(sell - target))
+              : String(Math.round(((sell - target) / sell) * 100));
+        } else {
+          next.discountValue = '';
+        }
+      }
+
+      return next;
+    });
   };
 
-  // Update state when user selects a new image
-  const handleFileChange = (e) => {
-    setFile(e.target.files[0]);
+  const numMrp = Math.max(0, Math.round(Number(formData.mrp) || 0));
+  const numSell = Math.max(0, Math.round(Number(formData.price) || 0));
+  const previewFinal =
+    formData.discountActive && Number(formData.discountValue) > 0
+      ? Number(
+          computeDiscounted(numSell, formData.discountType, formData.discountValue)
+        ) || numSell
+      : numSell;
+  const previewOffPct =
+    numMrp > 0 && previewFinal < numMrp
+      ? Math.round(((numMrp - previewFinal) / numMrp) * 100)
+      : 0;
+
+  const handleDeactivateDiscount = async () => {
+    setDeactivating(true);
+    setErrorMsg('');
+    try {
+      const res = await fetch(
+        `${API_URL}/products/${product._id || product.id}/discount/deactivate`,
+        {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            actorSellerId: user?.email || user?._id || product.sellerId,
+            actorRole: user?.role || 'seller',
+          }),
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErrorMsg(data.message || 'Could not deactivate discount.');
+        setDeactivating(false);
+        return;
+      }
+      onClose();
+    } catch (err) {
+      console.error(err);
+      setErrorMsg('Network error deactivating discount.');
+      setDeactivating(false);
+    }
   };
 
-  // Send the updated data to the backend when form is submitted
   const handleSubmit = async (e) => {
     e.preventDefault();
-    
-    // Using FormData to send text and image file together
+    setErrorMsg('');
+
+    if (numSell <= 0) {
+      setErrorMsg('Selling price must be greater than ₹0.');
+      return;
+    }
+    if (numMrp < numSell) {
+      setErrorMsg('MRP cannot be lower than the selling price.');
+      return;
+    }
+    if (formData.discountActive && (!Number(formData.discountValue) || Number(formData.discountValue) <= 0)) {
+      setErrorMsg('Enter a valid discount value or toggle off the seller discount.');
+      return;
+    }
+
+    setSaving(true);
     const data = new FormData();
-    data.append('title', formData.title);
-    data.append('price', formData.price);
+    data.append('title', formData.title.trim());
+    data.append('mrp', String(numMrp));
+    data.append('price', String(numSell));
     data.append('category', formData.category);
-    
+    data.append('actorSellerId', user?.email || user?._id || product.sellerId || '');
+    data.append('actorRole', user?.role || 'seller');
+    data.append('discountActive', String(Boolean(formData.discountActive)));
+    data.append('discountType', formData.discountType);
+    data.append('discountValue', formData.discountActive ? String(formData.discountValue || 0) : '0');
+    if (formData.discountActive && formData.discountedPrice) {
+      data.append('discountedPrice', String(formData.discountedPrice));
+    }
+    data.append('discountBadge', formData.discountBadge.trim());
+    data.append('discountStartsAt', formData.discountStartsAt || '');
+    data.append('discountEndsAt', formData.discountEndsAt || '');
+
     if (file) {
       data.append('file', file);
     }
 
     try {
-      // Calling the correct backend API URL with /api/products/edit/
-      const response = await fetch(`https://zippy-backend-vc4w.onrender.com/api/products/edit/${product._id || product.id}`, {
-        method: 'PUT',
-        body: data
-      });
+      const response = await fetch(
+        `${API_URL}/products/edit/${product._id || product.id}`,
+        {
+          method: 'PUT',
+          body: data,
+        }
+      );
+      const resData = await response.json().catch(() => ({}));
 
       if (response.ok) {
-        alert("Product updated successfully!");
-        window.location.reload(); // Refresh to see updated data
+        onClose();
       } else {
-        alert("Failed to update product.");
+        setErrorMsg(resData.message || 'Failed to update product.');
       }
     } catch (error) {
-      console.error("Error updating product:", error);
+      console.error('Error updating product:', error);
+      setErrorMsg('Network error while saving changes.');
+    } finally {
+      setSaving(false);
     }
   };
 
+  const approvalStatus = sd.approvalStatus || 'NONE';
+
   return (
-    <div className="fixed inset-0 bg-black/50 z-50 flex justify-center items-center">
-      <div className="bg-white p-6 rounded-2xl w-[400px] shadow-xl">
-        <h2 className="text-2xl font-bold mb-4">Edit Product</h2>
-        
-        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-          <input type="text" name="title" value={formData.title} onChange={handleChange} required placeholder="Product Title" className="p-3 border border-gray-300 rounded-lg" />
-          <input type="number" name="price" value={formData.price} onChange={handleChange} required placeholder="Price" className="p-3 border border-gray-300 rounded-lg" />
-          <select 
-  name="category" 
-  value={formData.category} /* (Agar Restock wale mein naam alag ho, toh apna purana value/onChange rehne dena) */
-  onChange={handleChange} 
-  required 
-  className="p-3 w-full border border-gray-300 rounded-lg bg-white text-gray-700 outline-none cursor-pointer"
->
-  <option value="" disabled>Select Category</option>
-  <option value="Fresh">Fresh</option>
-  <option value="Grocery">Grocery</option>
-  <option value="Electronics">Electronics</option>
-  <option value="Fashion">Fashion</option>
-  <option value="Beauty">Beauty</option>
-  <option value="Home">Home</option>
-  <option value="Kids">Kids</option>
-  <option value="50% Off">50% Off</option>
-  <option value="School Time">School Time</option>
-  <option value="Father's Day">Father's Day</option>
-</select>
-          
-          <label className="text-sm font-bold text-gray-600">Update Image (Optional):</label>
-          <input 
-  type="file" 
-  onChange={handleFileChange} 
-  className="p-2 w-full border border-gray-300 rounded-lg cursor-pointer file:cursor-pointer file:bg-blue-50 file:text-blue-700 file:border-0 file:px-4 file:py-2 file:rounded-md file:font-semibold hover:file:bg-blue-100 transition-all" 
-/>
-          
-          <div className="flex gap-4 mt-4">
-            <button type="submit" className="bg-blue-600 hover:bg-blue-700 text-white p-3 flex-1 rounded-lg font-bold cursor-pointer transition-colors shadow-sm">
-  Save Changes
-</button>
-<button type="button" onClick={onClose} className="bg-red-500 hover:bg-red-600 text-white p-3 flex-1 rounded-lg font-bold cursor-pointer transition-colors shadow-sm">
-  Cancel
-</button>
+    <div
+      onClick={onClose}
+      className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-[150] flex items-end sm:items-center justify-center p-0 sm:p-4"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="bg-white rounded-t-[2rem] sm:rounded-3xl w-full sm:max-w-lg max-h-[92dvh] shadow-2xl flex flex-col overflow-hidden"
+      >
+        <div className="px-6 py-4 bg-gradient-to-r from-gray-900 to-[#0b5cff] text-white flex items-center justify-between shrink-0">
+          <div>
+            <h2 className="text-lg font-black tracking-tight">Edit Product & Pricing</h2>
+            <p className="text-[11px] font-semibold text-blue-100/85">
+              Set real MRP, selling price & scheduled store discounts
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 text-white font-bold flex items-center justify-center cursor-pointer"
+          >
+            ×
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-6 space-y-4">
+          {errorMsg && (
+            <div className="rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs font-bold text-rose-700">
+              {errorMsg}
+            </div>
+          )}
+
+          <div>
+            <label className="block text-[10px] font-black text-gray-400 uppercase tracking-wider mb-1">
+              Product Title
+            </label>
+            <input
+              type="text"
+              required
+              value={formData.title}
+              onChange={(e) => handleFieldChange('title', e.target.value)}
+              placeholder="Product Title"
+              className="w-full h-11 px-3.5 bg-[#f6f7fb] border border-gray-200 rounded-xl font-bold text-sm text-gray-800 focus:bg-white focus:border-[#0b5cff] outline-none"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="block text-[10px] font-black text-gray-400 uppercase tracking-wider mb-1">
+                MRP (₹)
+              </label>
+              <input
+                type="number"
+                required
+                min="1"
+                value={formData.mrp}
+                onChange={(e) => handleFieldChange('mrp', e.target.value)}
+                placeholder="MRP"
+                className="w-full h-11 px-3.5 bg-[#f6f7fb] border border-gray-200 rounded-xl font-black text-sm text-gray-800 focus:bg-white focus:border-[#0b5cff] outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[10px] font-black text-gray-400 uppercase tracking-wider mb-1">
+                Selling Price (₹)
+              </label>
+              <input
+                type="number"
+                required
+                min="1"
+                value={formData.price}
+                onChange={(e) => handleFieldChange('price', e.target.value)}
+                placeholder="Selling Price"
+                className="w-full h-11 px-3.5 bg-[#f6f7fb] border border-gray-200 rounded-xl font-black text-sm text-[#0b5cff] focus:bg-white focus:border-[#0b5cff] outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[10px] font-black text-gray-400 uppercase tracking-wider mb-1">
+                Category
+              </label>
+              <select
+                value={formData.category}
+                onChange={(e) => handleFieldChange('category', e.target.value)}
+                required
+                className="w-full h-11 px-3 bg-[#f6f7fb] border border-gray-200 rounded-xl font-bold text-xs text-gray-700 outline-none cursor-pointer"
+              >
+                <option value="" disabled>Select Category</option>
+                <option value="Fresh">Fresh</option>
+                <option value="Grocery">Grocery</option>
+                <option value="Electronics">Electronics</option>
+                <option value="Fashion">Fashion</option>
+                <option value="Beauty">Beauty</option>
+                <option value="Home">Home</option>
+                <option value="Kids">Kids</option>
+                <option value="50% Off">50% Off</option>
+                <option value="School Time">School Time</option>
+                <option value="Father's Day">Father's Day</option>
+              </select>
+            </div>
+          </div>
+
+          {/* SCHEDULED SELLER DISCOUNT CARD */}
+          <div className="rounded-2xl bg-[#f8faff] border border-blue-100 p-4 space-y-3.5">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <p className="text-xs font-black text-gray-900">Extra Seller Discount</p>
+                  {approvalStatus === 'PENDING' && (
+                    <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
+                      Pending Admin Approval
+                    </span>
+                  )}
+                  {approvalStatus === 'APPROVED' && sd.isActive && (
+                    <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">
+                      Approved
+                    </span>
+                  )}
+                  {approvalStatus === 'REJECTED' && (
+                    <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-rose-100 text-rose-700">
+                      Rejected
+                    </span>
+                  )}
+                </div>
+                <p className="text-[11px] font-semibold text-gray-500 mt-0.5">
+                  Schedule a limited-time store discount on top of your selling price.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => handleFieldChange('discountActive', !formData.discountActive)}
+                className={`relative w-11 h-6 rounded-full p-0.5 transition-colors cursor-pointer shrink-0 ${
+                  formData.discountActive ? 'bg-[#0b5cff]' : 'bg-gray-300'
+                }`}
+              >
+                <span
+                  className={`block w-5 h-5 rounded-full bg-white shadow-xs transition-transform ${
+                    formData.discountActive ? 'translate-x-5' : 'translate-x-0'
+                  }`}
+                />
+              </button>
+            </div>
+
+            {approvalStatus === 'REJECTED' && sd.rejectionReason && (
+              <div className="rounded-xl bg-rose-50 border border-rose-200 px-3 py-2 text-[11px] font-bold text-rose-700">
+                Admin Note: {sd.rejectionReason}
+              </div>
+            )}
+
+            {formData.discountActive && (
+              <div className="space-y-3 pt-1 border-t border-blue-100">
+                <div className="grid grid-cols-3 gap-2.5">
+                  <div>
+                    <label className="block text-[10px] font-black text-gray-400 uppercase mb-1">
+                      Type
+                    </label>
+                    <select
+                      value={formData.discountType}
+                      onChange={(e) => handleFieldChange('discountType', e.target.value)}
+                      className="w-full h-10 px-2.5 bg-white border border-gray-200 rounded-xl font-bold text-xs text-gray-800 outline-none cursor-pointer"
+                    >
+                      <option value="PERCENTAGE">Percent (%)</option>
+                      <option value="FLAT">Flat (₹)</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-[10px] font-black text-gray-400 uppercase mb-1">
+                      {formData.discountType === 'FLAT' ? 'Off (₹)' : 'Off (%)'}
+                    </label>
+                    <input
+                      type="number"
+                      min="1"
+                      max={formData.discountType === 'PERCENTAGE' ? '95' : undefined}
+                      value={formData.discountValue}
+                      onChange={(e) => handleFieldChange('discountValue', e.target.value)}
+                      placeholder={formData.discountType === 'FLAT' ? '20' : '15'}
+                      className="w-full h-10 px-3 bg-white border border-gray-200 rounded-xl font-black text-xs text-gray-900 outline-none focus:border-[#0b5cff]"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[10px] font-black text-gray-400 uppercase mb-1">
+                      Final Price (₹)
+                    </label>
+                    <input
+                      type="number"
+                      min="1"
+                      value={formData.discountedPrice}
+                      onChange={(e) => handleFieldChange('discountedPrice', e.target.value)}
+                      placeholder="Auto"
+                      className="w-full h-10 px-3 bg-white border border-gray-200 rounded-xl font-black text-xs text-emerald-700 outline-none focus:border-[#0b5cff]"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-[10px] font-black text-gray-400 uppercase mb-1">
+                      Start Date
+                    </label>
+                    <input
+                      type="date"
+                      value={formData.discountStartsAt}
+                      onChange={(e) => handleFieldChange('discountStartsAt', e.target.value)}
+                      className="w-full h-10 px-3 bg-white border border-gray-200 rounded-xl font-bold text-xs text-gray-800 outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-black text-gray-400 uppercase mb-1">
+                      End Date
+                    </label>
+                    <input
+                      type="date"
+                      value={formData.discountEndsAt}
+                      onChange={(e) => handleFieldChange('discountEndsAt', e.target.value)}
+                      className="w-full h-10 px-3 bg-white border border-gray-200 rounded-xl font-bold text-xs text-gray-800 outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-black text-gray-400 uppercase mb-1">
+                    Offer Badge Label (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={28}
+                    value={formData.discountBadge}
+                    onChange={(e) => handleFieldChange('discountBadge', e.target.value)}
+                    placeholder="e.g. WEEKEND DEAL"
+                    className="w-full h-10 px-3 bg-white border border-gray-200 rounded-xl font-bold text-xs text-gray-800 outline-none"
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* Live Price Preview Strip */}
+            <div className="rounded-xl bg-white border border-blue-100 px-3.5 py-2.5 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-base font-black text-gray-900">₹{previewFinal}</span>
+                {numMrp > previewFinal && (
+                  <span className="text-xs font-bold text-gray-400 line-through">₹{numMrp}</span>
+                )}
+                {previewOffPct > 0 ? (
+                  <span className="text-[11px] font-black text-[#0b5cff] bg-blue-50 px-2 py-0.5 rounded-full">
+                    {previewOffPct}% OFF on MRP
+                  </span>
+                ) : (
+                  <span className="text-[11px] font-bold text-gray-400">No MRP discount</span>
+                )}
+              </div>
+
+              {sd.isActive && (
+                <button
+                  type="button"
+                  disabled={deactivating}
+                  onClick={handleDeactivateDiscount}
+                  className="text-[11px] font-black text-rose-600 hover:underline cursor-pointer shrink-0"
+                >
+                  {deactivating ? 'Stopping...' : 'Deactivate Deal'}
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-[10px] font-black text-gray-400 uppercase tracking-wider mb-1">
+              Update Product Image (Optional)
+            </label>
+            <input
+              type="file"
+              accept="image/*"
+              onChange={(e) => setFile(e.target.files?.[0] || null)}
+              className="p-2 w-full border border-gray-200 bg-[#f6f7fb] rounded-xl text-xs font-bold cursor-pointer file:cursor-pointer file:bg-blue-50 file:text-blue-700 file:border-0 file:px-3.5 file:py-1.5 file:rounded-lg file:font-black hover:file:bg-blue-100 transition-all"
+            />
+          </div>
+
+          <div className="flex gap-3 pt-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="flex-1 h-11 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-700 font-black text-xs cursor-pointer transition-colors"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="flex-[1.4] h-11 rounded-xl bg-[#0b5cff] hover:bg-blue-700 text-white font-black text-xs cursor-pointer transition-colors shadow-md shadow-blue-500/20 disabled:opacity-60"
+            >
+              {saving ? 'Saving Pricing...' : 'Save Changes ✓'}
+            </button>
           </div>
         </form>
       </div>
@@ -8394,11 +9191,17 @@ function ZippyCafeSection({ cart = [], addToCart, removeFromCart, onOpenCart }) 
 }
 
 function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCart, removeFromCart, startTracking, setIsPaying, selectedAddress, onOpenAddressModal, walletBalance = 0, refreshWallet }) {
-  const cartTotal = cart.reduce((total, item) => total + (item.price * item.quantity), 0);
-  const inrTotal = parseFloat((cartTotal).toFixed(2));
-  const saved = (cartTotal * 0.15).toFixed(2);
-  const totalItems = cart.reduce((sum, item) => sum + item.quantity, 0);
+  const localSubtotal = cart.reduce((total, item) => total + (Number(item.price || 0) * Number(item.quantity || 1)), 0);
+  const localMrpTotal = cart.reduce(
+    (total, item) =>
+      total + (Math.max(Number(item.mrp || 0), Number(item.price || 0)) * Number(item.quantity || 1)),
+    0
+  );
+  const totalItems = cart.reduce((sum, item) => sum + Number(item.quantity || 0), 0);
   const activeUserId = user?._id || user?.id || user?.email || '';
+  const cartSignature = cart
+    .map((i) => `${i._id || i.id || i.title}:${i.quantity}`)
+    .join('|');
 
   const [scratched, setScratched] = useState(false);
   const [winAmount, setWinAmount] = useState(0);
@@ -8411,6 +9214,10 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
   const [tipAmount, setTipAmount] = useState(0);
   const [isCustomTip, setIsCustomTip] = useState(false);
   const [customTipInput, setCustomTipInput] = useState('');
+
+  // Server-Side Authoritative Cart Pricing State
+  const [serverPricing, setServerPricing] = useState(null);
+  const [syncingPricing, setSyncingPricing] = useState(false);
 
   // Dynamic Coupon State
   const [liveCoupons, setLiveCoupons] = useState([]);
@@ -8430,9 +9237,6 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
   const [openSection, setOpenSection] = useState(null); // 'coupons' | 'reward' | 'tip' | 'instructions' | 'gstin' | null
   const [useWallet, setUseWallet] = useState(false);
 
-  const FREE_DELIVERY_THRESHOLD = 99;
-  const deliveryFee = 2;
-  const baseDeliveryFee = inrTotal >= FREE_DELIVERY_THRESHOLD ? 0 : deliveryFee;
   const appliedCouponCode = appliedCoupon?.code || '';
 
   const toggleSection = (key) => {
@@ -8446,6 +9250,7 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
 
   const handleClearCart = () => {
     setCart([]);
+    setServerPricing(null);
     setAppliedCoupon(null);
     setCouponInput('');
     setCouponError('');
@@ -8542,6 +9347,73 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
     };
   }, []);
 
+  // Real-time Server-Side Cart Pricing Sync (MRP, Seller Deals, Flash/Festival, BOGO, Delivery & Stacking)
+  useEffect(() => {
+    if (cart.length === 0) {
+      setServerPricing(null);
+      return;
+    }
+
+    let active = true;
+    setSyncingPricing(true);
+
+    fetch(`${API_URL}/promotions/preview-cart`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        cart,
+        couponCode: appliedCouponCode,
+        userId: activeUserId || null,
+      }),
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active || !data?.valid) return;
+        setServerPricing(data);
+
+        if (appliedCouponCode) {
+          if (data.couponError) {
+            setAppliedCoupon(null);
+            setCouponError(data.couponError);
+          } else if (data.couponApplied) {
+            setAppliedCoupon((prev) => ({
+              ...(prev || {}),
+              ...data.couponApplied,
+              discountAmount: Number(data.couponDiscount || 0),
+              freeDelivery: Boolean(data.freeDeliveryByCoupon),
+            }));
+            setCouponError('');
+          }
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setSyncingPricing(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [cartSignature, appliedCouponCode, activeUserId]);
+
+  // Derived Authoritative Pricing Values (with safe fallback while syncing)
+  const FREE_DELIVERY_THRESHOLD = Number(serverPricing?.settings?.freeDeliveryThreshold ?? 199);
+  const standardDeliveryFee = Number(serverPricing?.settings?.defaultDeliveryFee ?? 25);
+
+  const mrpTotal = Math.round(Number(serverPricing?.mrpTotal ?? localMrpTotal));
+  const subtotalBeforeBogo = Math.round(Number(serverPricing?.subtotalBeforeBogo ?? localSubtotal));
+  const bogoSavings = Math.round(Number(serverPricing?.bogoSavings ?? 0));
+  const inrTotal = Math.round(Number(serverPricing?.subtotalAfterPromos ?? localSubtotal));
+  const itemOfferSavings = Math.max(0, Math.round(Number(serverPricing?.itemOfferSavings ?? Math.max(0, mrpTotal - subtotalBeforeBogo))));
+  const appliedPromotions = Array.isArray(serverPricing?.appliedPromotions) ? serverPricing.appliedPromotions : [];
+
+  const baseDeliveryFee =
+    serverPricing?.baseDeliveryFee !== undefined
+      ? Number(serverPricing.baseDeliveryFee)
+      : inrTotal >= FREE_DELIVERY_THRESHOLD
+      ? 0
+      : standardDeliveryFee;
+
   useEffect(() => {
     if (!scratched) {
       const maxWin = Math.min(50, Math.floor(inrTotal));
@@ -8550,7 +9422,7 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
     }
   }, [scratched, inrTotal]);
 
-  // Real-time fetch of eligible coupons & best offer whenever cart total or user changes
+  // Real-time fetch of eligible coupons & best offer whenever cart subtotal or user changes
   useEffect(() => {
     if (inrTotal <= 0) {
       setLiveCoupons([]);
@@ -8609,49 +9481,12 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
     };
   }, [inrTotal, baseDeliveryFee, activeUserId]);
 
-  // Automatically re-validate & recalculate applied coupon whenever cart subtotal changes
-  useEffect(() => {
-    if (!appliedCouponCode || inrTotal <= 0) return;
-    let active = true;
-
-    fetch(`${API_URL}/coupons/validate`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        code: appliedCouponCode,
-        subtotal: inrTotal,
-        deliveryFee: baseDeliveryFee,
-        userId: activeUserId || null,
-      }),
-    })
-      .then((res) => res.json())
-      .then((data) => {
-        if (!active) return;
-        if (data?.valid) {
-          setAppliedCoupon({
-            ...data.coupon,
-            discountAmount: Number(data.discountAmount || 0),
-            freeDelivery: Boolean(data.freeDelivery),
-            message: data.message || '',
-          });
-          setCouponError('');
-        } else {
-          setAppliedCoupon(null);
-          setCouponError(data?.message || `Coupon ${appliedCouponCode} is no longer eligible`);
-        }
-      })
-      .catch(() => {});
-
-    return () => {
-      active = false;
-    };
-  }, [appliedCouponCode, inrTotal, baseDeliveryFee, activeUserId]);
-
   const handleScratch = () => {
     setScratched(true);
     setDiscount(winAmount);
   };
 
+  // Validate coupon through authoritative preview-cart so stacking rules + expiry + limits are enforced
   const applyCouponByCode = async (rawCode) => {
     const code = String(rawCode || '').trim().toUpperCase();
     if (!code) {
@@ -8663,30 +9498,36 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
     setCouponError('');
 
     try {
-      const res = await fetch(`${API_URL}/coupons/validate`, {
+      const res = await fetch(`${API_URL}/promotions/preview-cart`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          code,
-          subtotal: inrTotal,
-          deliveryFee: baseDeliveryFee,
+          cart,
+          couponCode: code,
           userId: activeUserId || null,
         }),
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok || !data?.valid) {
-        setCouponError(data?.message || 'Invalid or ineligible coupon code');
+        setCouponError(data?.message || 'Could not verify coupon right now.');
         return;
       }
 
+      if (data.couponError || !data.couponApplied) {
+        setCouponError(data.couponError || 'Invalid or ineligible coupon code');
+        return;
+      }
+
+      setServerPricing(data);
+      const matchedLive = liveCoupons.find((c) => c.code === data.couponApplied.code);
       setAppliedCoupon({
-        ...data.coupon,
-        discountAmount: Number(data.discountAmount || 0),
-        freeDelivery: Boolean(data.freeDelivery),
-        message: data.message || '',
+        ...(matchedLive || {}),
+        ...data.couponApplied,
+        discountAmount: Number(data.couponDiscount || 0),
+        freeDelivery: Boolean(data.freeDeliveryByCoupon),
       });
-      setCouponInput(data.coupon.code);
+      setCouponInput(data.couponApplied.code);
       setCouponError('');
     } catch (err) {
       console.error('Coupon validate error:', err);
@@ -8742,28 +9583,43 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
     setGstinError('');
   };
 
-  // Price & Free Delivery Calculations (Server-Calculated Coupon Discount + Threshold Progress)
+  // Price & Free Delivery Calculations (100% Real Server Math)
   const actualDiscount = scratched ? Math.min(discount, inrTotal) : 0;
   const couponDiscount =
     appliedCoupon && !appliedCoupon.freeDelivery
-      ? Number(appliedCoupon.discountAmount || 0)
+      ? Number(serverPricing?.couponDiscount ?? appliedCoupon.discountAmount ?? 0)
       : 0;
   const cappedCouponDiscount = Math.min(couponDiscount, Math.max(0, inrTotal - actualDiscount));
 
   const isFreeDeliveryUnlocked =
-    inrTotal >= FREE_DELIVERY_THRESHOLD || Boolean(appliedCoupon?.freeDelivery);
-  const effectiveDeliveryFee = isFreeDeliveryUnlocked ? 0 : deliveryFee;
-  const deliverySavings = deliveryFee - effectiveDeliveryFee;
+    serverPricing?.freeDelivery !== undefined
+      ? Boolean(serverPricing.freeDelivery)
+      : inrTotal >= FREE_DELIVERY_THRESHOLD || Boolean(appliedCoupon?.freeDelivery);
+  const effectiveDeliveryFee =
+    serverPricing?.deliveryFee !== undefined
+      ? Number(serverPricing.deliveryFee)
+      : isFreeDeliveryUnlocked
+      ? 0
+      : standardDeliveryFee;
+  const deliverySavings = Math.max(0, standardDeliveryFee - effectiveDeliveryFee);
   const amountToFreeDelivery = Math.max(0, Math.ceil(FREE_DELIVERY_THRESHOLD - inrTotal));
   const freeDeliveryProgress = isFreeDeliveryUnlocked
     ? 100
-    : Math.min(100, Math.round((inrTotal / FREE_DELIVERY_THRESHOLD) * 100));
+    : FREE_DELIVERY_THRESHOLD > 0
+    ? Math.min(100, Math.round((inrTotal / FREE_DELIVERY_THRESHOLD) * 100))
+    : 100;
 
   const finalAmount = parseFloat(
     Math.max(0, inrTotal - actualDiscount - cappedCouponDiscount + effectiveDeliveryFee + tipAmount).toFixed(2)
   );
-  const totalSavings = (Number(saved) + Number(actualDiscount) + Number(cappedCouponDiscount) + Number(deliverySavings)).toFixed(0);
-  const mrpTotal = (inrTotal * 1.15).toFixed(0);
+  const totalSavings = Math.round(
+    itemOfferSavings + bogoSavings + actualDiscount + cappedCouponDiscount + deliverySavings
+  );
+
+  // Lookup map of server-priced line items
+  const pricedItemMap = new Map(
+    (serverPricing?.items || []).map((pi) => [String(pi._id || pi.productId), pi])
+  );
 
   const cartIds = new Set(cart.map((c) => c._id || c.id));
   const suggestedItems = upsellProducts.filter((p) => !cartIds.has(p._id || p.id)).slice(0, 6);
@@ -8772,6 +9628,10 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
   const payableAmount = Math.max(0, finalAmount - walletDeduction);
 
   const selectedInstructionLabel = DELIVERY_INSTRUCTIONS.find((d) => d.id === deliveryNote)?.label;
+
+  const couponsStackingBlocked =
+    appliedPromotions.length > 0 &&
+    serverPricing?.settings?.allowOfferStackingWithCoupons === false;
 
   // Dynamic offer hint for top savings banner
   const nextLockedCoupon = liveCoupons
@@ -8782,11 +9642,15 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
     ? appliedCoupon.freeDelivery
       ? `${appliedCoupon.code} applied · Free delivery unlocked`
       : `${appliedCoupon.code} applied · Extra ₹${cappedCouponDiscount} off`
-    : bestCoupon?.coupon
+    : bogoSavings > 0
+    ? `BOGO Offer active · Saving ₹${bogoSavings} automatically`
+    : !couponsStackingBlocked && bestCoupon?.coupon
     ? `Apply ${bestCoupon.coupon.code} to save ₹${bestCoupon.discountAmount} more`
-    : nextLockedCoupon
+    : !couponsStackingBlocked && nextLockedCoupon
     ? `Add ₹${Math.ceil(nextLockedCoupon.minOrderAmount - inrTotal)} more to unlock ${nextLockedCoupon.code}`
-    : 'Best prices applied on your order';
+    : appliedPromotions.length > 0
+    ? `${appliedPromotions[0].title} active on your cart`
+    : 'Real store pricing · No hidden fees';
 
   const handleCheckout = async () => {
     if (!user) {
@@ -8801,60 +9665,79 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
       return;
     }
 
-    if (finalAmount <= 0) {
-      alert("Invalid order amount.");
-      return;
-    }
-
     const checkoutUserId = user._id || user.id || user.email;
     setIsPaying?.(true);
 
-    // Pre-flight server validation for applied coupon before charging Wallet or Razorpay
-    if (appliedCoupon?.code) {
-      try {
-        const preCheckRes = await fetch(`${API_URL}/coupons/validate`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            code: appliedCoupon.code,
-            subtotal: inrTotal,
-            deliveryFee: baseDeliveryFee,
-            userId: checkoutUserId,
-          }),
-        });
-        const preCheck = await preCheckRes.json();
-        if (!preCheckRes.ok || !preCheck?.valid) {
-          setIsPaying?.(false);
-          setAppliedCoupon(null);
-          setCouponError(preCheck?.message || 'Coupon is no longer valid');
-          setOpenSection('coupons');
-          alert(preCheck?.message || 'Your coupon is no longer valid. Please review your cart.');
-          return;
-        }
-      } catch (err) {
-        console.error('Coupon pre-check failed:', err);
+    // Authoritative pre-flight server pricing & offer/coupon expiry check before charging
+    let checkoutFinalAmount = finalAmount;
+    let checkoutDeliveryFee = baseDeliveryFee;
+
+    try {
+      const preRes = await fetch(`${API_URL}/promotions/preview-cart`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          cart,
+          couponCode: appliedCoupon?.code || '',
+          userId: checkoutUserId,
+        }),
+      });
+      const preData = await preRes.json().catch(() => ({}));
+      if (!preRes.ok || !preData?.valid) {
         setIsPaying?.(false);
-        alert('Could not verify coupon. Please try again.');
+        alert(preData?.message || 'Could not verify live prices. Please try again.');
         return;
       }
+
+      setServerPricing(preData);
+
+      if (appliedCoupon?.code && preData.couponError) {
+        setIsPaying?.(false);
+        setAppliedCoupon(null);
+        setCouponError(preData.couponError);
+        setOpenSection('coupons');
+        alert(preData.couponError);
+        return;
+      }
+
+      const freshGrand = Number(preData.grandTotal || 0);
+      checkoutFinalAmount = parseFloat(
+        Math.max(0, freshGrand - actualDiscount + tipAmount).toFixed(2)
+      );
+      checkoutDeliveryFee = Number(preData.deliveryFee ?? baseDeliveryFee);
+    } catch (err) {
+      console.error('Pre-checkout pricing check failed:', err);
+      setIsPaying?.(false);
+      alert('Network error verifying live prices. Please try again.');
+      return;
     }
 
+    if (checkoutFinalAmount <= 0) {
+      setIsPaying?.(false);
+      alert('Invalid order amount.');
+      return;
+    }
+
+    const checkoutWalletDeduction =
+      useWallet && user ? Math.min(Number(walletBalance || 0), checkoutFinalAmount) : 0;
+    const checkoutPayable = Math.max(0, checkoutFinalAmount - checkoutWalletDeduction);
+
     // CASE 1: Wallet covers 100% of the order (No Razorpay needed)
-    if (payableAmount === 0 && walletDeduction > 0) {
+    if (checkoutPayable === 0 && checkoutWalletDeduction > 0) {
       try {
         const debitRes = await fetch(`${API_URL}/wallet/debit`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             userId: checkoutUserId,
-            amount: walletDeduction,
+            amount: checkoutWalletDeduction,
             orderNote: `Paid for Zippy Order (${cart.length} items)`,
           }),
         });
 
         if (!debitRes.ok) {
           setIsPaying?.(false);
-          alert("Insufficient wallet balance. Please refresh and try again.");
+          alert('Insufficient wallet balance. Please refresh and try again.');
           return;
         }
 
@@ -8865,13 +9748,13 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
             customerName: selectedAddress.fullName || user.name,
             customerId: checkoutUserId,
             customerEmail: user?.email || '',
-            totalAmount: finalAmount,
+            totalAmount: checkoutFinalAmount,
             cart: cart,
             deliveryAddress: selectedAddress,
             deliveryNote: deliveryNote,
             paymentId: `ZIPPY_WALLET_${Date.now()}`,
             couponCode: appliedCoupon?.code || '',
-            deliveryFee: baseDeliveryFee,
+            deliveryFee: checkoutDeliveryFee,
           }),
         });
 
@@ -8892,7 +9775,7 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
       } catch (err) {
         console.error(err);
         setIsPaying?.(false);
-        alert("Wallet payment failed. Please try again.");
+        alert('Wallet payment failed. Please try again.');
       }
       return;
     }
@@ -8901,7 +9784,7 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
     const res = await loadRazorpayScript();
     if (!res) {
       setIsPaying?.(false);
-      alert("Razorpay SDK failed to load. Are you online?");
+      alert('Razorpay SDK failed to load. Are you online?');
       return;
     }
 
@@ -8909,25 +9792,27 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
       const orderData = await fetch(`${API_URL}/payment/create-order`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ amount: payableAmount }),
+        body: JSON.stringify({ amount: checkoutPayable }),
       }).then((t) => t.json());
 
       if (!orderData || !orderData.id) {
         setIsPaying?.(false);
-        alert("Server error! Cannot start payment.");
+        alert('Server error! Cannot start payment.');
         return;
       }
 
       const options = {
-        key: "rzp_test_T4Zw9v5VFk4BbP",
+        key: 'rzp_test_T4Zw9v5VFk4BbP',
         amount: orderData.amount,
         currency: orderData.currency,
-        name: "Zippy Groceries",
+        name: 'Zippy Groceries',
         description:
-          walletDeduction > 0
-            ? `Remaining ₹${payableAmount} (₹${walletDeduction} via Wallet)`
-            : `Order total after ₹${actualDiscount + cappedCouponDiscount} Discount`,
-        image: "https://images.unsplash.com/photo-1542838132-92c53300491e?w=100",
+          checkoutWalletDeduction > 0
+            ? `Remaining ₹${checkoutPayable} (₹${checkoutWalletDeduction} via Wallet)`
+            : totalSavings > 0
+            ? `Order total after ₹${totalSavings} Total Savings`
+            : 'Zippy Express Grocery Order',
+        image: 'https://images.unsplash.com/photo-1542838132-92c53300491e?w=100',
         order_id: orderData.id,
         modal: {
           ondismiss: function () {
@@ -8946,14 +9831,14 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
           });
 
           if (verifyData.ok) {
-            if (walletDeduction > 0) {
+            if (checkoutWalletDeduction > 0) {
               await fetch(`${API_URL}/wallet/debit`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                   userId: checkoutUserId,
-                  amount: walletDeduction,
-                  orderNote: `Partial Wallet Payment for Order`,
+                  amount: checkoutWalletDeduction,
+                  orderNote: 'Partial Wallet Payment for Order',
                 }),
               });
             }
@@ -8965,13 +9850,13 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
                 customerName: selectedAddress.fullName || user.name,
                 customerId: checkoutUserId,
                 customerEmail: user?.email || '',
-                totalAmount: finalAmount,
+                totalAmount: checkoutFinalAmount,
                 cart: cart,
                 deliveryAddress: selectedAddress,
                 deliveryNote: deliveryNote,
                 paymentId: response.razorpay_payment_id,
                 couponCode: appliedCoupon?.code || '',
-                deliveryFee: baseDeliveryFee,
+                deliveryFee: checkoutDeliveryFee,
               }),
             });
 
@@ -8991,15 +9876,15 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
             startTracking(response.razorpay_payment_id);
           } else {
             setIsPaying?.(false);
-            alert("Payment Verification Failed!");
+            alert('Payment Verification Failed!');
           }
         },
         prefill: {
-          name: selectedAddress.fullName || user?.name || "Zippy Customer",
-          email: user?.email || "customer@zippy.in",
-          contact: selectedAddress.phone || user?.phone || "9999999999",
+          name: selectedAddress.fullName || user?.name || 'Zippy Customer',
+          email: user?.email || 'customer@zippy.in',
+          contact: selectedAddress.phone || user?.phone || '9999999999',
         },
-        theme: { color: "#0b5cff" },
+        theme: { color: '#0b5cff' },
       };
 
       const paymentObject = new window.Razorpay(options);
@@ -9050,7 +9935,7 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
               </div>
               {totalItems > 0 && (
                 <p className="text-[11px] font-semibold text-slate-500 mt-1 leading-none">
-                  Delivery in 10 mins
+                  {syncingPricing ? 'Updating live offers...' : 'Delivery in 10 mins'}
                 </p>
               )}
             </div>
@@ -9093,7 +9978,7 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
             </div>
           ) : (
             <div className="space-y-3.5 animate-fade-in-up">
-              {/* 2. SAVINGS BANNER (Dynamically Powered by Live Coupons) */}
+              {/* 2. SAVINGS BANNER (Real MRP + Platform Offers + BOGO + Coupons) */}
               <div className="rounded-2xl bg-gradient-to-r from-[#0b5cff] to-[#2563eb] p-3.5 text-white flex items-center justify-between gap-3 shadow-[0_8px_20px_rgba(11,92,255,0.18)]">
                 <div className="flex items-center gap-3 min-w-0">
                   <span className="w-9 h-9 rounded-xl bg-white/15 border border-white/20 flex items-center justify-center shrink-0">
@@ -9103,7 +9988,9 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
                   </span>
                   <div className="min-w-0">
                     <p className="text-[13px] font-extrabold leading-tight truncate tabular-nums">
-                      You are saving ₹{totalSavings} on this order
+                      {totalSavings > 0
+                        ? `You are saving ₹${totalSavings} on this order`
+                        : 'Express 10-minute delivery ready'}
                     </p>
                     <p className="text-[11px] font-medium text-blue-100 mt-0.5 truncate">
                       {savingsBannerSubtext}
@@ -9111,7 +9998,7 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
                   </div>
                 </div>
 
-                {!appliedCoupon && bestCoupon?.coupon ? (
+                {!appliedCoupon && !couponsStackingBlocked && bestCoupon?.coupon ? (
                   <button
                     type="button"
                     onClick={() => applyCouponByCode(bestCoupon.coupon.code)}
@@ -9131,6 +10018,36 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
                 )}
               </div>
 
+              {/* ACTIVE AUTO-APPLIED PLATFORM / BOGO / FREE-DELIVERY OFFERS STRIP */}
+              {appliedPromotions.length > 0 && (
+                <div className="bg-white rounded-2xl border border-blue-100 p-3 space-y-2 shadow-[0_2px_8px_rgba(15,23,42,0.03)]">
+                  <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">
+                    Active Offers Applied Automatically
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {appliedPromotions.map((promo) => (
+                      <span
+                        key={promo.id || promo.title}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10.5px] font-extrabold border ${
+                          promo.type === 'BOGO'
+                            ? 'bg-purple-50 text-purple-700 border-purple-200'
+                            : promo.type === 'FLASH_SALE'
+                            ? 'bg-rose-50 text-rose-700 border-rose-200'
+                            : promo.type === 'FESTIVAL_SALE'
+                            ? 'bg-amber-50 text-amber-800 border-amber-200'
+                            : promo.type === 'FREE_DELIVERY'
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            : 'bg-blue-50 text-[#0b5cff] border-blue-200'
+                        }`}
+                      >
+                        <span className="w-1.5 h-1.5 rounded-full bg-current" />
+                        {promo.badge || promo.title}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {/* 3. FREE DELIVERY PROGRESS BAR */}
               <div className="bg-white rounded-2xl border border-slate-200/75 p-3.5 space-y-2.5 shadow-[0_2px_8px_rgba(15,23,42,0.03)]">
                 <div className="flex items-center justify-between gap-2">
@@ -9148,7 +10065,11 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
                     </span>
                     <p className="text-[12px] font-bold text-slate-800 truncate">
                       {isFreeDeliveryUnlocked ? (
-                        <span className="text-emerald-700">Free delivery unlocked on this order</span>
+                        <span className="text-emerald-700">
+                          {serverPricing?.freeDeliveryByPromo
+                            ? 'Free delivery unlocked via active promo!'
+                            : 'Free delivery unlocked on this order'}
+                        </span>
                       ) : (
                         <>
                           Add <span className="font-extrabold text-[#0b5cff] tabular-nums">₹{amountToFreeDelivery}</span> more for{' '}
@@ -9177,12 +10098,26 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
                 </div>
               </div>
 
-              {/* 4. PRODUCT CARDS (Larger Images, Discounts, Qty Controls & Delete Icon) */}
+              {/* 4. PRODUCT CARDS (Real Server MRP, Real % OFF, BOGO Free Units & Offer Badges) */}
               <div className="space-y-2.5">
                 {cart.map((item, index) => {
-                  const itemPrice = Number(item.price || 0);
-                  const lineTotal = (itemPrice * item.quantity).toFixed(0);
-                  const lineMrp = (itemPrice * 1.15 * item.quantity).toFixed(0);
+                  const keyId = String(item._id || item.id || '');
+                  const priced = pricedItemMap.get(keyId);
+                  const qty = Number(item.quantity || 1);
+
+                  const unitPrice = Math.round(Number(priced?.finalUnitPrice ?? item.finalPrice ?? item.price ?? 0));
+                  const unitMrp = Math.max(unitPrice, Math.round(Number(priced?.mrp ?? item.mrp ?? unitPrice)));
+                  const lineMrp = Math.round(Number(priced?.lineMrp ?? unitMrp * qty));
+                  const lineTotal = Math.round(Number(priced?.lineTotal ?? unitPrice * qty));
+                  const itemDiscountPct =
+                    priced?.discountPercent !== undefined
+                      ? Number(priced.discountPercent)
+                      : unitMrp > unitPrice
+                      ? Math.round(((unitMrp - unitPrice) / unitMrp) * 100)
+                      : 0;
+                  const itemBogoFree = Number(priced?.bogoFreeUnits || 0);
+                  const itemBogoDisc = Number(priced?.bogoDiscount || 0);
+                  const offerBadge = priced?.appliedOfferBadge || '';
 
                   return (
                     <div
@@ -9224,19 +10159,33 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
                           </button>
                         </div>
 
-                        <div className="flex items-center gap-1.5 mt-1">
-                          <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200/70">
-                            15% OFF
-                          </span>
+                        <div className="flex items-center gap-1.5 flex-wrap mt-1">
+                          {itemDiscountPct > 0 && (
+                            <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200/70">
+                              {itemDiscountPct}% OFF
+                            </span>
+                          )}
+                          {offerBadge && (
+                            <span className="text-[9.5px] font-black uppercase px-1.5 py-0.5 rounded bg-blue-50 text-[#0b5cff] border border-blue-200/70">
+                              {offerBadge}
+                            </span>
+                          )}
+                          {itemBogoFree > 0 && (
+                            <span className="text-[9.5px] font-black px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-200/70">
+                              {itemBogoFree} Free (-₹{itemBogoDisc})
+                            </span>
+                          )}
                           <span className="text-[11px] font-semibold text-slate-400">
-                            ₹{itemPrice.toFixed(0)} / unit
+                            ₹{unitPrice} / unit
                           </span>
                         </div>
 
                         <div className="mt-2.5 flex items-center justify-between gap-2">
                           <div className="flex items-baseline gap-1.5 tabular-nums">
                             <span className="text-[15px] font-black text-slate-900">₹{lineTotal}</span>
-                            <span className="text-[11.5px] font-semibold text-slate-400 line-through">₹{lineMrp}</span>
+                            {lineMrp > lineTotal && (
+                              <span className="text-[11.5px] font-semibold text-slate-400 line-through">₹{lineMrp}</span>
+                            )}
                           </div>
 
                           {/* Quantity Stepper */}
@@ -9252,7 +10201,7 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
                               </svg>
                             </button>
                             <span className="w-6 text-center text-[12.5px] font-extrabold tabular-nums">
-                              {item.quantity}
+                              {qty}
                             </span>
                             <button
                               type="button"
@@ -9300,7 +10249,7 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
                         </div>
                         <div className="mt-2 flex items-center justify-between gap-1">
                           <span className="text-[12px] font-extrabold text-slate-900 tabular-nums">
-                            ₹{Number(prod.price || 0).toFixed(0)}
+                            ₹{Number(prod.finalPrice ?? prod.price ?? 0).toFixed(0)}
                           </span>
                           <button
                             type="button"
@@ -9338,6 +10287,8 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
                             ? appliedCoupon.freeDelivery
                               ? `${appliedCoupon.code} · Free delivery`
                               : `${appliedCoupon.code} · Saved ₹${cappedCouponDiscount}`
+                            : couponsStackingBlocked
+                            ? 'Active sale offer applied (cannot stack with coupons)'
                             : loadingCoupons
                             ? 'Checking live offers...'
                             : liveCoupons.length > 0
@@ -9352,7 +10303,7 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
                         <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-extrabold border border-emerald-200/70 tabular-nums">
                           {appliedCoupon.freeDelivery ? 'FREE DEL' : `-₹${cappedCouponDiscount}`}
                         </span>
-                      ) : bestCoupon?.coupon ? (
+                      ) : !couponsStackingBlocked && bestCoupon?.coupon ? (
                         <span className="px-2 py-0.5 rounded-full bg-[#eef4ff] text-[#0b5cff] text-[10px] font-extrabold tabular-nums">
                           Save ₹{bestCoupon.discountAmount}
                         </span>
@@ -9371,6 +10322,12 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
 
                   {openSection === 'coupons' && (
                     <div className="px-3.5 pb-3.5 pt-2 bg-[#fafcff] border-t border-slate-100 space-y-2.5">
+                      {couponsStackingBlocked && (
+                        <div className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-[11px] font-bold text-amber-800">
+                          A Flash/Festival offer is already active on your cart. Coupon stacking is disabled for this promotion.
+                        </div>
+                      )}
+
                       {appliedCoupon ? (
                         <div className="rounded-xl bg-emerald-50/80 border border-emerald-200 px-3 py-2.5 flex items-center justify-between gap-2">
                           <div className="min-w-0">
@@ -9400,7 +10357,7 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
                         </div>
                       ) : (
                         <>
-                          {bestCoupon?.coupon && (
+                          {!couponsStackingBlocked && bestCoupon?.coupon && (
                             <div className="rounded-xl bg-[#eef4ff] border border-blue-200/80 px-3 py-2.5 flex items-center justify-between gap-2">
                               <div className="min-w-0">
                                 <p className="text-[11px] font-extrabold text-[#0b5cff] uppercase tracking-wider">
@@ -9463,7 +10420,7 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
                         <div className="space-y-2">
                           {liveCoupons.map((c) => {
                             const isApplied = appliedCoupon?.code === c.code;
-                            const eligible = Boolean(c.eligible);
+                            const eligible = Boolean(c.eligible) && !couponsStackingBlocked;
                             const badgeLabel =
                               c.discountType === 'FREE_DELIVERY'
                                 ? 'Free Delivery'
@@ -9495,7 +10452,9 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
                                     )}
                                   </div>
                                   <p className={`text-[11px] mt-1 ${eligible ? 'text-slate-500' : 'text-amber-700 font-semibold'}`}>
-                                    {eligible
+                                    {couponsStackingBlocked
+                                      ? 'Cannot be combined with active sale offer'
+                                      : eligible
                                       ? c.discountAmount > 0 && c.discountType !== 'FREE_DELIVERY'
                                         ? `Save ₹${c.discountAmount} · ${c.description || `Min order ₹${c.minOrderAmount || 0}`}`
                                         : c.description || c.reason
@@ -9891,7 +10850,7 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
                 </div>
               </div>
 
-              {/* 6. PRICE DETAILS (Compact & Clear Bill Summary) */}
+              {/* 6. PRICE DETAILS (Real Server-Verified Bill Summary) */}
               <div className="bg-white rounded-2xl border border-slate-200/75 overflow-hidden shadow-[0_2px_8px_rgba(15,23,42,0.03)]">
                 <button
                   type="button"
@@ -9925,16 +10884,27 @@ function CartDrawer({ cart, setCart, user, setIsCartOpen, setIsAuthOpen, addToCa
                     <div className="flex justify-between items-center">
                       <span>Items total ({totalItems})</span>
                       <div className="flex items-center gap-1.5">
-                        <span className="text-slate-400 line-through text-[11px]">₹{mrpTotal}</span>
-                        <span className="font-bold text-slate-900">₹{inrTotal}</span>
+                        {mrpTotal > subtotalBeforeBogo && (
+                          <span className="text-slate-400 line-through text-[11px]">₹{mrpTotal}</span>
+                        )}
+                        <span className="font-bold text-slate-900">₹{subtotalBeforeBogo}</span>
                       </div>
                     </div>
+
+                    {bogoSavings > 0 && (
+                      <div className="flex justify-between items-center text-purple-700 font-bold">
+                        <span>BOGO offer savings</span>
+                        <span>-₹{bogoSavings}</span>
+                      </div>
+                    )}
 
                     <div className="flex justify-between items-center">
                       <span>Delivery charge</span>
                       {effectiveDeliveryFee === 0 ? (
                         <div className="flex items-center gap-1.5">
-                          <span className="text-slate-400 line-through text-[11px]">₹{deliveryFee}</span>
+                          {standardDeliveryFee > 0 && (
+                            <span className="text-slate-400 line-through text-[11px]">₹{standardDeliveryFee}</span>
+                          )}
                           <span className="font-extrabold text-emerald-600">FREE</span>
                         </div>
                       ) : (
@@ -11109,6 +12079,7 @@ function AdminDashboardView({ user, onLogout }) {
   const [copiedText, setCopiedText] = useState(null);
 
   const [approvedCount, setApprovedCount] = useState(0);
+  const [pendingDiscountsCount, setPendingDiscountsCount] = useState(0);
   const [rejectedCount, setRejectedCount] = useState(0);
   const [activityLog, setActivityLog] = useState([]);
   const [sellerNotes, setSellerNotes] = useState(() => {
@@ -11151,6 +12122,10 @@ function AdminDashboardView({ user, onLogout }) {
 
   useEffect(() => {
     fetchPendingSellers(false);
+    fetch(`${API_URL}/promotions/seller-discounts?status=PENDING`)
+      .then((r) => (r.ok ? r.json() : []))
+      .then((d) => setPendingDiscountsCount(Array.isArray(d) ? d.length : 0))
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -11776,6 +12751,27 @@ function AdminDashboardView({ user, onLogout }) {
                 >
                   Audit Log ({activityLog.length})
                 </button>
+                <button
+               onClick={() => setActiveTab('promotions')}
+               className={`px-4 py-2 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-1.5 ${
+                 activeTab === 'promotions'
+                   ? 'bg-[#0b5cff] text-white shadow-sm'
+                   : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+               }`}
+             >
+               <span>Discounts &amp; Offers</span>
+               {pendingDiscountsCount > 0 && (
+                 <span
+                   className={`text-[10px] px-1.5 py-0.5 rounded-full font-black ${
+                     activeTab === 'promotions'
+                       ? 'bg-white/20 text-white'
+                       : 'bg-amber-100 text-amber-800'
+                   }`}
+                 >
+                   {pendingDiscountsCount}
+                 </span>
+               )}
+             </button>
               </div>
 
               {/* Search, Sort, View Toggle */}
@@ -11862,7 +12858,14 @@ function AdminDashboardView({ user, onLogout }) {
           </div>
 
           {/* TAB 1: PENDING QUEUE */}
-          {activeTab === 'queue' ? (
+          {activeTab === 'promotions' ? (
+            <AdminPromotionsPanel
+              apiUrl={API_URL}
+              user={user}
+              showToast={showToast}
+              onPendingCountChange={setPendingDiscountsCount}
+            />
+          ) : activeTab === 'queue' ? (
             loading ? (
               <div className="p-6 space-y-3">
                 {[1, 2, 3, 4, 5].map(i => (
