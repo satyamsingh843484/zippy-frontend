@@ -12410,7 +12410,11 @@ function AccountView({
   const totalSpent = myOrders
     .filter((o) => String(o.status || '').toUpperCase() !== 'CANCELLED')
     .reduce((sum, o) => sum + Number(o.totalAmount || 0), 0);
-  const totalSaved = Math.round(totalSpent * 0.15);
+  const totalSaved = Math.round(
+    myOrders
+      .filter((o) => String(o.status || '').toUpperCase() !== 'CANCELLED')
+      .reduce((sum, o) => sum + Number(o.discountAmount || 0), 0)
+  );
   const referralCode = `ZIPPY-${user.name.replace(/\s+/g, '').substring(0, 4).toUpperCase()}50`;
 
   const handleAddMoneyToWallet = async () => {
