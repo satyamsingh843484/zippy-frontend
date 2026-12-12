@@ -11450,10 +11450,6 @@ const hasStockIssues = Boolean(serverPricing?.hasStockIssues || stockErrors.leng
 /* =========================================
    FULL-PAGE ANIMATED AUTH COMPONENT (WEB + MOBILE)
 ========================================= */
-
-/* =========================================
-   PREMIUM FULL-PAGE ANIMATED AUTH COMPONENT
-========================================= */
 function AuthComponent({ onLogin, onClose }) {
   const PHONE_EMAIL_CLIENT_ID = '16360123981617598702';
 
@@ -13513,26 +13509,33 @@ function AccountView({
   const currentUserId = user?._id || user?.id || user?.email;
 
   const fetchMyOrders = () => {
-    fetch(`${API_URL}/orders/all`)
-      .then((res) => res.json())
-      .then((data) => {
-        if (!Array.isArray(data)) return;
-        const userOrders = data.filter(
-          (o) =>
-            (o.customerId && currentUserId && o.customerId === currentUserId) ||
-            o.customerName === user.name
-        );
-        const sorted = userOrders.sort((a, b) => b._id.localeCompare(a._id));
-        setMyOrders(sorted);
+  if (!user) {
+    setMyOrders([]);
+    return;
+  }
 
-        // Keep open Track Order modal synced in real time if seller updates status
-        setActiveOrderModal((prev) => {
-          if (!prev?._id) return prev;
-          return sorted.find((item) => item._id === prev._id) || prev;
-        });
-      })
-      .catch((err) => console.error(err));
-  };
+  const uid = String(currentUserId || user._id || user.id || '').trim();
+  const uEmail = String(user.email || '').trim().toLowerCase();
+
+  fetch(
+    `${API_URL}/orders/user/${encodeURIComponent(uid)}?email=${encodeURIComponent(uEmail)}`
+  )
+    .then((res) => res.json())
+    .then((data) => {
+      if (!Array.isArray(data)) {
+        setMyOrders([]);
+        return;
+      }
+
+      setMyOrders(data);
+
+      setActiveOrderModal((prev) => {
+        if (!prev?._id) return prev;
+        return data.find((item) => item._id === prev._id) || prev;
+      });
+    })
+    .catch((err) => console.error(err));
+};
 
   useEffect(() => {
     fetchMyOrders();
