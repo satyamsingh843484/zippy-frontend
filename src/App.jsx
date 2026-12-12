@@ -2980,7 +2980,9 @@ export default function App() {
     refreshWallet={refreshWallet}
   />
 )}
-        {view === 'help' && (!user || user.role === 'CUSTOMER') && <HelpView setView={setView} />}
+        {view === 'help' && (!user || user.role === 'CUSTOMER') && (
+  <HelpView setView={setView} user={user} />
+)}
         
         {String(user?.role || '').toUpperCase() === 'SELLER' && (
           <SellerDashboard user={user} onLogout={handleLogout} />
@@ -5249,10 +5251,22 @@ const filteredProducts = activeTheme === 'All'
 }
 
 
-function HelpView({ setView }) {
+function HelpView({ setView, user: userProp }) {
   const SUPPORT_EMAIL = 'satyamsingh843484@gmail.com';
   const SUPPORT_PHONE = '+918434849565';
   const WHATSAPP_NUMBER = '918434849565';
+
+  const currentUser = React.useMemo(() => {
+    if (userProp) return userProp;
+    try {
+      const raw =
+        localStorage.getItem('zippy_user') ||
+        localStorage.getItem('user');
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  }, [userProp]);
 
   const QUICK_ISSUES = [
     { icon: '🚚', title: 'Order Delayed', cat: 'Order & Delivery', msg: 'My order is delayed beyond the estimated time.' },
@@ -5266,28 +5280,64 @@ function HelpView({ setView }) {
   const [toast, setToast] = useState(null);
   const [openFaq, setOpenFaq] = useState(0);
   const [faqSearch, setFaqSearch] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [loadingTickets, setLoadingTickets] = useState(false);
 
   const [ticketForm, setTicketForm] = useState({
-    name: '',
-    contact: '',
+    name: currentUser?.name || '',
+    contact: currentUser?.email || currentUser?.phone || '',
     orderId: '',
     category: 'Order & Delivery',
     priority: 'Normal',
     message: '',
   });
 
-  const [tickets, setTickets] = useState(() => {
-    try {
-      return JSON.parse(localStorage.getItem('zippy_support_tickets') || '[]');
-    } catch {
-      return [];
-    }
-  });
+  const [tickets, setTickets] = useState([]);
 
   const showToast = (message, type = 'success') => {
     setToast({ message, type });
     setTimeout(() => setToast(null), 3000);
   };
+
+  const formatTicketDate = (dateVal) => {
+    if (!dateVal) return 'Just now';
+    const d = new Date(dateVal);
+    if (Number.isNaN(d.getTime())) return String(dateVal);
+    return d.toLocaleString([], {
+      day: '2-digit',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  };
+
+  const fetchMyTickets = React.useCallback(async () => {
+    const uid = String(currentUser?._id || currentUser?.id || '').trim();
+    const uContact = String(
+      currentUser?.email || currentUser?.phone || ticketForm.contact || ''
+    ).trim().toLowerCase();
+
+    if (!uid && !uContact) return;
+
+    setLoadingTickets(true);
+    try {
+      const res = await fetch(
+        `${API_URL}/tickets/user/${encodeURIComponent(uid || 'guest')}?contact=${encodeURIComponent(uContact)}`
+      );
+      if (res.ok) {
+        const data = await res.json();
+        setTickets(Array.isArray(data) ? data : []);
+      }
+    } catch (err) {
+      console.error('Failed to load tickets:', err);
+    } finally {
+      setLoadingTickets(false);
+    }
+  }, [currentUser, ticketForm.contact]);
+
+  useEffect(() => {
+    fetchMyTickets();
+  }, [fetchMyTickets]);
 
   const handleCopy = (text, key) => {
     navigator.clipboard?.writeText(text);
@@ -5307,66 +5357,106 @@ function HelpView({ setView }) {
     document.getElementById('zippy-support-workspace')?.scrollIntoView({ behavior: 'smooth' });
   };
 
-  const handleTicketSubmit = (e) => {
+  const handleTicketSubmit = async (e) => {
     e.preventDefault();
-    const newTicket = {
-      id: `ZPY-${Math.floor(100000 + Math.random() * 900000)}`,
-      ...ticketForm,
-      status: 'OPEN',
-      createdAt: new Date().toLocaleString([], {
-        day: '2-digit',
-        month: 'short',
-        hour: '2-digit',
-        minute: '2-digit',
-      }),
-    };
+    if (submitting) return;
 
-    const updated = [newTicket, ...tickets];
-    setTickets(updated);
-    localStorage.setItem('zippy_support_tickets', JSON.stringify(updated));
+    setSubmitting(true);
+    try {
+      const uid = String(currentUser?._id || currentUser?.id || '').trim();
+      const res = await fetch(`${API_URL}/tickets`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userId: uid,
+          name: ticketForm.name.trim() || currentUser?.name || 'Customer',
+          contact: ticketForm.contact.trim() || currentUser?.email || '',
+          orderId: ticketForm.orderId.trim(),
+          category: ticketForm.category,
+          priority: ticketForm.priority || 'Normal',
+          message: ticketForm.message.trim(),
+          source: 'WEB',
+        }),
+      });
 
-    setTicketForm({
-      name: '',
-      contact: '',
-      orderId: '',
-      category: 'Order & Delivery',
-      priority: 'Normal',
-      message: '',
-    });
+      const created = await res.json().catch(() => null);
+      if (!res.ok || !created) {
+        showToast(created?.message || 'Failed to create ticket', 'error');
+        return;
+      }
 
-    showToast(`Ticket #${newTicket.id} created!`, 'success');
-    setActiveTab('history');
+      setTickets((prev) => [created, ...prev]);
+      setTicketForm((prev) => ({
+        ...prev,
+        orderId: '',
+        category: 'Order & Delivery',
+        priority: 'Normal',
+        message: '',
+      }));
+
+      showToast(`Ticket #${created.id || created.ticketId} created!`, 'success');
+      setActiveTab('history');
+    } catch (err) {
+      console.error('Ticket submit error:', err);
+      showToast('Network error. Could not submit ticket.', 'error');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
-  const toggleTicketStatus = (id) => {
-    const updated = tickets.map(t =>
-      t.id === id ? { ...t, status: t.status === 'OPEN' ? 'RESOLVED' : 'OPEN' } : t
-    );
-    setTickets(updated);
-    localStorage.setItem('zippy_support_tickets', JSON.stringify(updated));
-    showToast('Ticket status updated', 'success');
+  const toggleTicketStatus = async (ticket) => {
+    const tid = ticket.id || ticket.ticketId || ticket._id;
+    const nextStatus = ticket.status === 'RESOLVED' ? 'OPEN' : 'RESOLVED';
+    try {
+      const res = await fetch(`${API_URL}/tickets/${encodeURIComponent(tid)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: nextStatus }),
+      });
+      if (res.ok) {
+        const updated = await res.json();
+        setTickets((prev) =>
+          prev.map((t) => ((t.id || t.ticketId || t._id) === tid ? updated : t))
+        );
+        showToast('Ticket status updated', 'success');
+      } else {
+        showToast('Could not update ticket status', 'error');
+      }
+    } catch {
+      showToast('Network error updating ticket', 'error');
+    }
   };
 
-  const deleteTicket = (id) => {
-    const updated = tickets.filter(t => t.id !== id);
-    setTickets(updated);
-    localStorage.setItem('zippy_support_tickets', JSON.stringify(updated));
-    showToast('Ticket removed', 'success');
+  const deleteTicket = async (ticket) => {
+    const tid = ticket.id || ticket.ticketId || ticket._id;
+    try {
+      await fetch(`${API_URL}/tickets/${encodeURIComponent(tid)}`, {
+        method: 'DELETE',
+      }).catch(() => {});
+      setTickets((prev) =>
+        prev.filter((t) => (t.id || t.ticketId || t._id) !== tid)
+      );
+      showToast('Ticket removed', 'success');
+    } catch {
+      showToast('Could not remove ticket', 'error');
+    }
   };
 
   const buildWhatsAppLink = (ticket) => {
+    const tid = ticket?.id || ticket?.ticketId;
     const text = ticket
-      ? `Hi Zippy Support, regarding Ticket #${ticket.id} (${ticket.category}${ticket.orderId ? ` | Order: ${ticket.orderId}` : ''}): ${ticket.message}`
+      ? `Hi Zippy Support, regarding Ticket #${tid} (${ticket.category}${ticket.orderId ? ` | Order: ${ticket.orderId}` : ''}): ${ticket.message}`
       : `Hi Zippy Support, I need help with my Zippy account/order.`;
     return `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(text)}`;
   };
 
   const buildEmailLink = (ticket) => {
+    const tid = ticket?.id || ticket?.ticketId;
     const subject = ticket
-      ? `Zippy Support Ticket #${ticket.id} - ${ticket.category}`
+      ? `Zippy Support Ticket #${tid} - ${ticket.category}`
       : 'Zippy Support Request';
     const body = ticket
-      ? `Ticket ID: ${ticket.id}\nName: ${ticket.name}\nContact: ${ticket.contact}\nOrder ID: ${ticket.orderId || 'N/A'}\nPriority: ${ticket.priority}\n\nIssue:\n${ticket.message}`
+      ? `Ticket ID: ${tid}\nName: ${ticket.name}\nContact: ${ticket.contact}\nOrder ID: ${ticket.orderId || 'N/A'}\nPriority: ${ticket.priority}\n\nIssue:\n${ticket.message}`
       : 'Hi Zippy Team,\n\nI need assistance with...';
     return `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
   };
@@ -5400,7 +5490,7 @@ function HelpView({ setView }) {
       f.a.toLowerCase().includes(faqSearch.trim().toLowerCase())
   );
 
-  const openTicketCount = tickets.filter(t => t.status === 'OPEN').length;
+  const openTicketCount = tickets.filter(t => t.status !== 'RESOLVED').length;
 
   const SLA_MAP = {
     Urgent: { eta: '~5 mins', badge: 'bg-rose-50 text-rose-600 border-rose-200' },
@@ -5520,7 +5610,10 @@ function HelpView({ setView }) {
               ].map(tab => (
                 <button
                   key={tab.id}
-                  onClick={() => setActiveTab(tab.id)}
+                  onClick={() => {
+                    setActiveTab(tab.id);
+                    if (tab.id === 'history') fetchMyTickets();
+                  }}
                   className={`px-2 py-2.5 sm:px-4 sm:py-3 rounded-xl text-[11px] sm:text-xs font-black transition-all cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap ${
                     activeTab === tab.id
                       ? 'bg-gray-900 text-white shadow-sm'
@@ -5651,9 +5744,12 @@ function HelpView({ setView }) {
 
                   <button
                     type="submit"
-                    className="w-full h-12 bg-[#0b5cff] hover:bg-blue-700 text-white rounded-xl font-black text-sm shadow-lg shadow-blue-500/25 transition-all cursor-pointer mt-4"
+                    disabled={submitting}
+                    className={`w-full h-12 bg-[#0b5cff] hover:bg-blue-700 text-white rounded-xl font-black text-sm shadow-lg shadow-blue-500/25 transition-all cursor-pointer mt-4 ${
+                      submitting ? 'opacity-65 cursor-not-allowed' : ''
+                    }`}
                   >
-                    Submit Support Ticket →
+                    {submitting ? 'Submitting Ticket...' : 'Submit Support Ticket →'}
                   </button>
                 </form>
               </div>
@@ -5661,23 +5757,35 @@ function HelpView({ setView }) {
 
             {activeTab === 'history' && (
               <div className="flex-1 flex flex-col">
-                <div className="px-5 sm:px-6 pt-5 pb-4 border-b border-gray-100 flex items-center justify-between">
+                <div className="px-5 sm:px-6 pt-5 pb-4 border-b border-gray-100 flex items-center justify-between gap-2">
                   <div>
                     <h3 className="font-black text-base sm:text-lg text-gray-900">Your Support Tickets</h3>
                     <p className="text-xs font-bold text-gray-400 mt-0.5">
                       {tickets.length} total · {openTicketCount} open
                     </p>
                   </div>
-                  <button
-                    onClick={() => setActiveTab('ticket')}
-                    className="text-xs font-black text-[#0b5cff] hover:underline cursor-pointer"
-                  >
-                    + New Ticket
-                  </button>
+                  <div className="flex items-center gap-3">
+                    <button
+                      onClick={fetchMyTickets}
+                      className="text-xs font-black text-gray-500 hover:text-gray-800 cursor-pointer"
+                    >
+                      Refresh
+                    </button>
+                    <button
+                      onClick={() => setActiveTab('ticket')}
+                      className="text-xs font-black text-[#0b5cff] hover:underline cursor-pointer"
+                    >
+                      + New Ticket
+                    </button>
+                  </div>
                 </div>
 
                 <div className="p-4 sm:p-6 bg-[#fafafc] space-y-3.5 flex-1">
-                  {tickets.length === 0 ? (
+                  {loadingTickets ? (
+                    <div className="text-center py-14 bg-white rounded-2xl border border-gray-100 px-4">
+                      <p className="text-xs font-black text-gray-400">Loading your tickets...</p>
+                    </div>
+                  ) : tickets.length === 0 ? (
                     <div className="text-center py-14 bg-white rounded-2xl border border-gray-100 px-4">
                       <div className="w-14 h-14 bg-blue-50 rounded-2xl flex items-center justify-center text-2xl mx-auto mb-3">🎫</div>
                       <h4 className="font-black text-base text-gray-900">No tickets raised yet</h4>
@@ -5692,64 +5800,82 @@ function HelpView({ setView }) {
                       </button>
                     </div>
                   ) : (
-                    tickets.map(t => (
-                      <div key={t.id} className="bg-white rounded-2xl border border-gray-200/80 p-4 sm:p-5 shadow-2xs">
-                        <div className="flex items-center justify-between gap-2 mb-2.5">
-                          <div className="flex items-center gap-2 min-w-0">
-                            <span className="font-black text-[11px] text-[#0b5cff] bg-blue-50 px-2.5 py-1 rounded-lg shrink-0">
-                              #{t.id}
+                    tickets.map(t => {
+                      const tid = t.id || t.ticketId || t._id;
+                      const statusUpper = String(t.status || 'OPEN').toUpperCase();
+                      const statusClass =
+                        statusUpper === 'RESOLVED'
+                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                          : statusUpper === 'IN_PROGRESS'
+                          ? 'bg-blue-50 text-[#0b5cff] border border-blue-200'
+                          : 'bg-amber-50 text-amber-700 border border-amber-200';
+
+                      return (
+                        <div key={tid} className="bg-white rounded-2xl border border-gray-200/80 p-4 sm:p-5 shadow-2xs">
+                          <div className="flex items-center justify-between gap-2 mb-2.5">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className="font-black text-[11px] text-[#0b5cff] bg-blue-50 px-2.5 py-1 rounded-lg shrink-0">
+                                #{tid}
+                              </span>
+                              <span className="text-xs font-black text-gray-800 truncate">{t.category}</span>
+                            </div>
+                            <span
+                              className={`text-[10px] font-black px-2.5 py-1 rounded-full uppercase shrink-0 ${statusClass}`}
+                            >
+                              {statusUpper.replace('_', ' ')}
                             </span>
-                            <span className="text-xs font-black text-gray-800 truncate">{t.category}</span>
                           </div>
-                          <span
-                            className={`text-[10px] font-black px-2.5 py-1 rounded-full uppercase shrink-0 ${
-                              t.status === 'OPEN'
-                                ? 'bg-amber-50 text-amber-700 border border-amber-200'
-                                : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                            }`}
-                          >
-                            {t.status}
-                          </span>
+
+                          <p className="text-xs sm:text-sm font-bold text-gray-600 leading-relaxed mb-3">
+                            {t.message}
+                          </p>
+
+                          {t.adminReply && (
+                            <div className="bg-blue-50/70 border border-blue-200 rounded-xl p-3 mb-3">
+                              <p className="text-[10px] font-black text-[#0b5cff] uppercase tracking-wider mb-1">
+                                Zippy Support Reply
+                              </p>
+                              <p className="text-xs sm:text-sm font-bold text-gray-800 leading-relaxed">
+                                {t.adminReply}
+                              </p>
+                            </div>
+                          )}
+
+                          <p className="text-[11px] font-bold text-gray-400 mb-3">
+                            {formatTicketDate(t.createdAt)} {t.orderId ? `· Order ${t.orderId}` : ''} · {t.priority || 'Normal'}
+                          </p>
+
+                          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 pt-3 border-t border-gray-100">
+                            <a
+                              href={buildWhatsAppLink(t)}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="text-center text-[11px] text-emerald-700 bg-emerald-50 hover:bg-emerald-100 px-3 py-2 rounded-xl font-black transition"
+                            >
+                              WhatsApp
+                            </a>
+                            <a
+                              href={buildEmailLink(t)}
+                              className="text-center text-[11px] text-[#0b5cff] bg-blue-50 hover:bg-blue-100 px-3 py-2 rounded-xl font-black transition"
+                            >
+                              Email
+                            </a>
+                            <button
+                              onClick={() => toggleTicketStatus(t)}
+                              className="text-center text-[11px] text-gray-700 bg-gray-100 hover:bg-gray-200 px-3 py-2 rounded-xl font-black cursor-pointer transition"
+                            >
+                              {statusUpper === 'RESOLVED' ? 'Reopen' : 'Mark Resolved'}
+                            </button>
+                            <button
+                              onClick={() => deleteTicket(t)}
+                              className="text-center text-[11px] text-rose-600 bg-rose-50 hover:bg-rose-100 px-3 py-2 rounded-xl font-black cursor-pointer transition"
+                            >
+                              Delete
+                            </button>
+                          </div>
                         </div>
-
-                        <p className="text-xs sm:text-sm font-bold text-gray-600 leading-relaxed mb-3">
-                          {t.message}
-                        </p>
-
-                        <p className="text-[11px] font-bold text-gray-400 mb-3">
-                          {t.createdAt} {t.orderId ? `· Order ${t.orderId}` : ''} · {t.priority}
-                        </p>
-
-                        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 pt-3 border-t border-gray-100">
-                          <a
-                            href={buildWhatsAppLink(t)}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="text-center text-[11px] text-emerald-700 bg-emerald-50 hover:bg-emerald-100 px-3 py-2 rounded-xl font-black transition"
-                          >
-                            WhatsApp
-                          </a>
-                          <a
-                            href={buildEmailLink(t)}
-                            className="text-center text-[11px] text-[#0b5cff] bg-blue-50 hover:bg-blue-100 px-3 py-2 rounded-xl font-black transition"
-                          >
-                            Email
-                          </a>
-                          <button
-                            onClick={() => toggleTicketStatus(t.id)}
-                            className="text-center text-[11px] text-gray-700 bg-gray-100 hover:bg-gray-200 px-3 py-2 rounded-xl font-black cursor-pointer transition"
-                          >
-                            {t.status === 'OPEN' ? 'Mark Resolved' : 'Reopen'}
-                          </button>
-                          <button
-                            onClick={() => deleteTicket(t.id)}
-                            className="text-center text-[11px] text-rose-600 bg-rose-50 hover:bg-rose-100 px-3 py-2 rounded-xl font-black cursor-pointer transition"
-                          >
-                            Delete
-                          </button>
-                        </div>
-                      </div>
-                    ))
+                      );
+                    })
                   )}
                 </div>
               </div>
