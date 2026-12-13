@@ -12811,6 +12811,13 @@ function PendingApprovalView({ user, onLogout }) {
 }
 
 function AdminDashboardView({ user, onLogout }) {
+  const QUICK_REPLIES = [
+    'We have credited the refund to your Zippy Wallet.',
+    'A replacement item has been dispatched and will reach you shortly.',
+    'We are checking with the store hub and will update you in 5 mins.',
+    'Your issue has been resolved. Thank you for shopping with Zippy!',
+  ];
+
   const [pendingSellers, setPendingSellers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -12822,14 +12829,16 @@ function AdminDashboardView({ user, onLogout }) {
 
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState('newest');
-  const [viewMode, setViewMode] = useState('table'); // 'table' | 'grid'
-  const [activeTab, setActiveTab] = useState('queue'); // 'queue' | 'activity'
+  const [viewMode, setViewMode] = useState('table');
+  const [activeTab, setActiveTab] = useState('queue');
   const [currentPage, setCurrentPage] = useState(1);
   const ITEMS_PER_PAGE = 8;
 
   const [selectedSellers, setSelectedSellers] = useState([]);
   const [inspectedSeller, setInspectedSeller] = useState(null);
   const [confirmDialog, setConfirmDialog] = useState(null);
+  const [logoutModalOpen, setLogoutModalOpen] = useState(false);
+  const [bulkConfirmType, setBulkConfirmType] = useState(null);
   const [toast, setToast] = useState(null);
   const [copiedText, setCopiedText] = useState(null);
 
@@ -12846,17 +12855,44 @@ function AdminDashboardView({ user, onLogout }) {
   });
   const [noteDraft, setNoteDraft] = useState('');
 
+  const [tickets, setTickets] = useState([]);
+  const [loadingTickets, setLoadingTickets] = useState(false);
+  const [ticketFilter, setTicketFilter] = useState('ALL');
+  const [ticketSearch, setTicketSearch] = useState('');
+  const [selectedTicket, setSelectedTicket] = useState(null);
+  const [replyText, setReplyText] = useState('');
+  const [savingReply, setSavingReply] = useState(false);
+
   const showToast = (message, type = 'success') => {
     setToast({ message, type });
     setTimeout(() => setToast(null), 3500);
   };
 
   const pushActivity = (action, sellerName, sellerEmail) => {
-    const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-    setActivityLog(prev => [
+    const time = new Date().toLocaleTimeString([], {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    });
+    setActivityLog((prev) => [
       { id: Date.now() + Math.random(), action, sellerName, sellerEmail, time },
       ...prev.slice(0, 49),
     ]);
+  };
+
+  const fetchAllTickets = async (silent = false) => {
+    try {
+      if (!silent) setLoadingTickets(true);
+      const res = await fetch(`${API_URL}/tickets/all`);
+      if (res.ok) {
+        const data = await res.json();
+        setTickets(Array.isArray(data) ? data : []);
+      }
+    } catch {
+      if (!silent) showToast('Failed to load support tickets', 'error');
+    } finally {
+      setLoadingTickets(false);
+    }
   };
 
   const fetchPendingSellers = async (silent = false) => {
@@ -12866,9 +12902,10 @@ function AdminDashboardView({ user, onLogout }) {
       const res = await fetch(`${API_URL}/admin/pending-sellers`);
       const data = await res.json();
       setPendingSellers(Array.isArray(data) ? data : []);
+      fetchAllTickets(true);
     } catch (err) {
-      console.error("Error fetching sellers:", err);
-      showToast("Failed to load applications", 'error');
+      console.error('Error fetching sellers:', err);
+      showToast('Failed to load applications', 'error');
     } finally {
       setLoading(false);
       setIsRefreshing(false);
@@ -12896,19 +12933,30 @@ function AdminDashboardView({ user, onLogout }) {
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (e.key === 'Escape') {
-        if (!actionId) {
+        if (!actionId && !savingReply) {
           setConfirmDialog(null);
           setInspectedSeller(null);
+          setSelectedTicket(null);
+          setLogoutModalOpen(false);
+          setBulkConfirmType(null);
         }
       }
-      if (e.key === '/' && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'TEXTAREA') {
+      if (
+        e.key === '/' &&
+        document.activeElement.tagName !== 'INPUT' &&
+        document.activeElement.tagName !== 'TEXTAREA'
+      ) {
         e.preventDefault();
-        document.getElementById('zippy-admin-search')?.focus();
+        if (activeTab === 'tickets') {
+          document.getElementById('zippy-ticket-search')?.focus();
+        } else {
+          document.getElementById('zippy-admin-search')?.focus();
+        }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [actionId]);
+  }, [actionId, savingReply, activeTab]);
 
   const handleCopy = (text, label) => {
     if (!text) return;
@@ -12926,7 +12974,7 @@ function AdminDashboardView({ user, onLogout }) {
     const updated = { ...sellerNotes, [sellerId]: noteDraft.trim() };
     setSellerNotes(updated);
     localStorage.setItem('zippy_admin_seller_notes', JSON.stringify(updated));
-    showToast("Admin note saved", 'success');
+    showToast('Admin note saved', 'success');
   };
 
   const handleApprove = async (seller) => {
@@ -12934,20 +12982,22 @@ function AdminDashboardView({ user, onLogout }) {
     setActionId(sellerId);
     setActionType('approve');
     try {
-      const res = await fetch(`${API_URL}/admin/approve-seller/${sellerId}`, { method: 'PUT' });
+      const res = await fetch(`${API_URL}/admin/approve-seller/${sellerId}`, {
+        method: 'PUT',
+      });
       if (res.ok) {
-        setPendingSellers(prev => prev.filter(s => s._id !== sellerId));
-        setApprovedCount(c => c + 1);
-        setSelectedSellers(prev => prev.filter(id => id !== sellerId));
+        setPendingSellers((prev) => prev.filter((s) => s._id !== sellerId));
+        setApprovedCount((c) => c + 1);
+        setSelectedSellers((prev) => prev.filter((id) => id !== sellerId));
         if (inspectedSeller?._id === sellerId) setInspectedSeller(null);
         pushActivity('APPROVED', seller.name || 'Unnamed Seller', seller.email || '');
         showToast(`${seller.name || 'Seller'} approved successfully`, 'success');
       } else {
-        showToast("Approval failed. Server error.", 'error');
+        showToast('Approval failed. Server error.', 'error');
       }
     } catch (err) {
       console.error(err);
-      showToast("Network error while approving.", 'error');
+      showToast('Network error while approving.', 'error');
     } finally {
       setActionId(null);
       setActionType(null);
@@ -12960,20 +13010,22 @@ function AdminDashboardView({ user, onLogout }) {
     setActionId(sellerId);
     setActionType('reject');
     try {
-      const res = await fetch(`${API_URL}/admin/reject-seller/${sellerId}`, { method: 'PUT' });
+      const res = await fetch(`${API_URL}/admin/reject-seller/${sellerId}`, {
+        method: 'PUT',
+      });
       if (res.ok) {
-        setPendingSellers(prev => prev.filter(s => s._id !== sellerId));
-        setRejectedCount(c => c + 1);
-        setSelectedSellers(prev => prev.filter(id => id !== sellerId));
+        setPendingSellers((prev) => prev.filter((s) => s._id !== sellerId));
+        setRejectedCount((c) => c + 1);
+        setSelectedSellers((prev) => prev.filter((id) => id !== sellerId));
         if (inspectedSeller?._id === sellerId) setInspectedSeller(null);
         pushActivity('REJECTED', seller.name || 'Unnamed Seller', seller.email || '');
         showToast(`${seller.name || 'Application'} rejected`, 'success');
       } else {
-        showToast("Reject endpoint not configured.", 'error');
+        showToast('Reject endpoint not configured.', 'error');
       }
     } catch (err) {
       console.error(err);
-      showToast("Network error while rejecting.", 'error');
+      showToast('Network error while rejecting.', 'error');
     } finally {
       setActionId(null);
       setActionType(null);
@@ -12981,29 +13033,32 @@ function AdminDashboardView({ user, onLogout }) {
     }
   };
 
-  const handleBulkAction = async (type) => {
+  const executeBulkAction = async (type) => {
     if (selectedSellers.length === 0 || bulkProcessing) return;
-    const label = type === 'approve' ? 'approve' : 'reject';
-    if (!window.confirm(`Are you sure you want to ${label} ${selectedSellers.length} seller(s)?`)) return;
-
+    setBulkConfirmType(null);
     setBulkProcessing(true);
     const ids = [...selectedSellers];
     let successCount = 0;
 
     for (const id of ids) {
-      const target = pendingSellers.find(s => s._id === id);
+      const target = pendingSellers.find((s) => s._id === id);
       try {
-        const endpoint = type === 'approve'
-          ? `${API_URL}/admin/approve-seller/${id}`
-          : `${API_URL}/admin/reject-seller/${id}`;
+        const endpoint =
+          type === 'approve'
+            ? `${API_URL}/admin/approve-seller/${id}`
+            : `${API_URL}/admin/reject-seller/${id}`;
         const res = await fetch(endpoint, { method: 'PUT' });
         if (res.ok) {
           successCount++;
-          setPendingSellers(prev => prev.filter(s => s._id !== id));
-          if (type === 'approve') setApprovedCount(c => c + 1);
-          else setRejectedCount(c => c + 1);
+          setPendingSellers((prev) => prev.filter((s) => s._id !== id));
+          if (type === 'approve') setApprovedCount((c) => c + 1);
+          else setRejectedCount((c) => c + 1);
           if (target) {
-            pushActivity(type === 'approve' ? 'APPROVED' : 'REJECTED', target.name || 'Unnamed Seller', target.email || '');
+            pushActivity(
+              type === 'approve' ? 'APPROVED' : 'REJECTED',
+              target.name || 'Unnamed Seller',
+              target.email || ''
+            );
           }
         }
       } catch (err) {
@@ -13014,29 +13069,103 @@ function AdminDashboardView({ user, onLogout }) {
     setSelectedSellers([]);
     setBulkProcessing(false);
     showToast(
-      `${successCount} of ${ids.length} seller(s) ${type === 'approve' ? 'approved' : 'rejected'}`,
+      `${successCount} of ${ids.length} seller(s) ${
+        type === 'approve' ? 'approved' : 'rejected'
+      }`,
       successCount > 0 ? 'success' : 'error'
     );
   };
 
+  const openReplyModal = (ticket) => {
+    setSelectedTicket(ticket);
+    setReplyText(ticket.adminReply || '');
+  };
+
+  const handleUpdateTicket = async (nextStatus) => {
+    if (!selectedTicket) return;
+    if (!replyText.trim() && nextStatus === 'RESOLVED') {
+      showToast('Add a short reply before resolving the ticket', 'error');
+      return;
+    }
+
+    const id = selectedTicket.id || selectedTicket.ticketId || selectedTicket._id;
+    setSavingReply(true);
+    try {
+      const res = await fetch(`${API_URL}/tickets/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          status: nextStatus,
+          adminReply: replyText.trim(),
+        }),
+      });
+      const updated = await res.json().catch(() => null);
+      if (!res.ok || !updated) {
+        showToast(updated?.message || 'Could not save your reply', 'error');
+        return;
+      }
+
+      setTickets((prev) =>
+        prev.map((t) => ((t.id || t.ticketId || t._id) === id ? updated : t))
+      );
+      setSelectedTicket(null);
+      setReplyText('');
+      showToast(
+        nextStatus === 'RESOLVED'
+          ? `Ticket #${id} resolved`
+          : `Reply sent for Ticket #${id}`,
+        'success'
+      );
+    } catch {
+      showToast('Network error saving reply', 'error');
+    } finally {
+      setSavingReply(false);
+    }
+  };
+
+  const getContactHref = (ticket) => {
+    const raw = String(ticket.contact || '').trim();
+    if (raw.includes('@')) {
+      const subject = `Zippy Support Update - Ticket #${ticket.id || ticket.ticketId}`;
+      return `mailto:${raw}?subject=${encodeURIComponent(subject)}`;
+    }
+    const digits = raw.replace(/[^\d+]/g, '');
+    return digits ? `tel:${digits}` : '#';
+  };
+
+  const formatTicketDate = (dateVal) => {
+    if (!dateVal) return 'Just now';
+    const d = new Date(dateVal);
+    if (Number.isNaN(d.getTime())) return String(dateVal);
+    return d.toLocaleString([], {
+      day: '2-digit',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  };
+
   const handleExportCSV = () => {
     if (filteredSellers.length === 0) {
-      showToast("No sellers to export", 'error');
+      showToast('No sellers to export', 'error');
       return;
     }
     const headers = ['ID', 'Name', 'Email', 'Admin Note'];
-    const rows = filteredSellers.map(s => [
+    const rows = filteredSellers.map((s) => [
       s._id || '',
       `"${String(s.name || '').replace(/"/g, '""')}"`,
       `"${String(s.email || '').replace(/"/g, '""')}"`,
       `"${String(sellerNotes[s._id] || '').replace(/"/g, '""')}"`,
     ]);
-    const csvContent = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
+    const csvContent = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.setAttribute('download', `zippy-pending-sellers-${new Date().toISOString().slice(0, 10)}.csv`);
+    link.setAttribute(
+      'download',
+      `zippy-pending-sellers-${new Date().toISOString().slice(0, 10)}.csv`
+    );
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -13045,13 +13174,13 @@ function AdminDashboardView({ user, onLogout }) {
   };
 
   const toggleSelect = (id) => {
-    setSelectedSellers(prev =>
-      prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]
+    setSelectedSellers((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
     );
   };
 
   const filteredSellers = pendingSellers
-    .filter(s => {
+    .filter((s) => {
       const q = searchQuery.trim().toLowerCase();
       if (!q) return true;
       return (
@@ -13061,9 +13190,12 @@ function AdminDashboardView({ user, onLogout }) {
       );
     })
     .sort((a, b) => {
-      if (sortBy === 'name') return String(a.name || '').localeCompare(String(b.name || ''));
-      if (sortBy === 'email') return String(a.email || '').localeCompare(String(b.email || ''));
-      if (sortBy === 'oldest') return String(a._id || '').localeCompare(String(b._id || ''));
+      if (sortBy === 'name')
+        return String(a.name || '').localeCompare(String(b.name || ''));
+      if (sortBy === 'email')
+        return String(a.email || '').localeCompare(String(b.email || ''));
+      if (sortBy === 'oldest')
+        return String(a._id || '').localeCompare(String(b._id || ''));
       return String(b._id || '').localeCompare(String(a._id || ''));
     });
 
@@ -13075,52 +13207,76 @@ function AdminDashboardView({ user, onLogout }) {
   );
 
   const toggleSelectAllOnPage = () => {
-    const pageIds = paginatedSellers.map(s => s._id);
-    const allSelected = pageIds.length > 0 && pageIds.every(id => selectedSellers.includes(id));
+    const pageIds = paginatedSellers.map((s) => s._id);
+    const allSelected =
+      pageIds.length > 0 && pageIds.every((id) => selectedSellers.includes(id));
     if (allSelected) {
-      setSelectedSellers(prev => prev.filter(id => !pageIds.includes(id)));
+      setSelectedSellers((prev) => prev.filter((id) => !pageIds.includes(id)));
     } else {
-      setSelectedSellers(prev => Array.from(new Set([...prev, ...pageIds])));
+      setSelectedSellers((prev) => Array.from(new Set([...prev, ...pageIds])));
     }
   };
 
+  const ticketCounts = {
+    all: tickets.length,
+    open: tickets.filter((t) => String(t.status || 'OPEN').toUpperCase() === 'OPEN').length,
+    inProgress: tickets.filter(
+      (t) => String(t.status || '').toUpperCase() === 'IN_PROGRESS'
+    ).length,
+    resolved: tickets.filter(
+      (t) => String(t.status || '').toUpperCase() === 'RESOLVED'
+    ).length,
+  };
+  const activeTicketsCount = ticketCounts.open + ticketCounts.inProgress;
+
+  const filteredTickets = tickets.filter((t) => {
+    const statusUpper = String(t.status || 'OPEN').toUpperCase();
+    if (ticketFilter !== 'ALL' && statusUpper !== ticketFilter) return false;
+    const q = ticketSearch.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      String(t.id || t.ticketId || '').toLowerCase().includes(q) ||
+      String(t.name || '').toLowerCase().includes(q) ||
+      String(t.contact || '').toLowerCase().includes(q) ||
+      String(t.orderId || '').toLowerCase().includes(q) ||
+      String(t.category || '').toLowerCase().includes(q)
+    );
+  });
+
   const totalReviewed = approvedCount + rejectedCount;
-  const approvalRate = totalReviewed > 0 ? Math.round((approvedCount / totalReviewed) * 100) : 100;
-  const queueProgress = (pendingSellers.length + totalReviewed) > 0
-    ? Math.round((totalReviewed / (pendingSellers.length + totalReviewed)) * 100)
-    : 100;
+  const approvalRate =
+    totalReviewed > 0 ? Math.round((approvedCount / totalReviewed) * 100) : 100;
+  const queueProgress =
+    pendingSellers.length + totalReviewed > 0
+      ? Math.round((totalReviewed / (pendingSellers.length + totalReviewed)) * 100)
+      : 100;
 
   return (
-    <div className="min-h-screen bg-[#f6f7fb] pb-24 relative z-0 selection:bg-blue-200 selection:text-blue-900">
-      <div className="fixed inset-0 overflow-hidden pointer-events-none -z-10">
-        <div className="absolute -top-40 -left-40 w-[30rem] h-[30rem] bg-blue-200/40 rounded-full mix-blend-multiply filter blur-[120px]"></div>
-        <div className="absolute top-1/3 -right-40 w-[28rem] h-[28rem] bg-indigo-200/40 rounded-full mix-blend-multiply filter blur-[120px]"></div>
-      </div>
-
+    <div className="min-h-screen bg-[#f6f7fb] pb-20 relative z-0 selection:bg-blue-200 selection:text-blue-900">
       <style>{`
         @keyframes adminFadeIn {
-          from { opacity: 0; transform: translateY(16px); }
+          from { opacity: 0; transform: translateY(12px); }
           to   { opacity: 1; transform: translateY(0); }
         }
-        .admin-fade-in { animation: adminFadeIn 0.5s cubic-bezier(0.22,1,0.36,1) forwards; }
+        .admin-fade-in { animation: adminFadeIn 0.4s cubic-bezier(0.22,1,0.36,1) forwards; }
 
         @keyframes drawerSlideIn {
           from { transform: translateX(100%); opacity: 0.6; }
           to   { transform: translateX(0); opacity: 1; }
         }
-        .admin-drawer-in { animation: drawerSlideIn 0.3s cubic-bezier(0.22,1,0.36,1) forwards; }
+        .admin-drawer-in { animation: drawerSlideIn 0.28s cubic-bezier(0.22,1,0.36,1) forwards; }
 
         @keyframes modalPop {
-          from { opacity: 0; transform: translateY(16px) scale(0.96); }
+          from { opacity: 0; transform: translateY(14px) scale(0.96); }
           to   { opacity: 1; transform: translateY(0) scale(1); }
         }
-        .admin-modal-pop { animation: modalPop 0.28s cubic-bezier(0.22,1,0.36,1) forwards; }
+        .admin-modal-pop { animation: modalPop 0.24s cubic-bezier(0.22,1,0.36,1) forwards; }
 
         @keyframes toastDrop {
-          from { opacity: 0; transform: translate(-50%, -20px); }
+          from { opacity: 0; transform: translate(-50%, -18px); }
           to   { opacity: 1; transform: translate(-50%, 0); }
         }
-        .admin-toast-drop { animation: toastDrop 0.3s cubic-bezier(0.22,1,0.36,1) forwards; }
+        .admin-toast-drop { animation: toastDrop 0.28s cubic-bezier(0.22,1,0.36,1) forwards; }
 
         .admin-checkbox {
           appearance: none;
@@ -13148,26 +13304,125 @@ function AdminDashboardView({ user, onLogout }) {
         }
       `}</style>
 
-      {/* TOAST NOTIFICATION */}
       {toast && (
-        <div className={`fixed top-6 left-1/2 z-[120] admin-toast-drop px-5 py-3.5 rounded-2xl shadow-[0_20px_50px_rgba(0,0,0,0.18)] text-xs md:text-sm font-black flex items-center gap-3 border bg-white ${
-          toast.type === 'success' ? 'border-emerald-200 text-emerald-700' : 'border-rose-200 text-rose-700'
-        }`}>
-          <span className={`w-2.5 h-2.5 rounded-full ${toast.type === 'success' ? 'bg-emerald-500' : 'bg-rose-500'}`}></span>
+        <div
+          className={`fixed top-5 left-1/2 z-[140] admin-toast-drop px-5 py-3 rounded-2xl shadow-[0_20px_50px_rgba(0,0,0,0.16)] text-xs md:text-sm font-black flex items-center gap-2.5 border bg-white whitespace-nowrap ${
+            toast.type === 'success'
+              ? 'border-emerald-200 text-emerald-700'
+              : 'border-rose-200 text-rose-700'
+          }`}
+        >
+          <span
+            className={`w-2 h-2 rounded-full ${
+              toast.type === 'success' ? 'bg-emerald-500' : 'bg-rose-500'
+            }`}
+          />
           {toast.message}
         </div>
       )}
 
-      {/* CONFIRMATION MODAL */}
+      {logoutModalOpen && (
+        <div className="fixed inset-0 z-[130] flex items-center justify-center bg-slate-900/55 backdrop-blur-sm px-4">
+          <div className="absolute inset-0" onClick={() => setLogoutModalOpen(false)} />
+          <div className="relative bg-white rounded-[28px] shadow-2xl p-6 max-w-sm w-full admin-modal-pop border border-slate-100 text-center">
+            <div className="w-14 h-14 rounded-2xl bg-[#fff1f2] border border-[#fecdd3] text-[#e11d48] flex items-center justify-center mx-auto mb-4">
+              <svg className="w-7 h-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+              </svg>
+            </div>
+            <h3 className="text-lg font-black text-slate-900">Sign Out</h3>
+            <p className="text-xs font-semibold text-slate-500 mt-1.5 leading-relaxed mb-6">
+              Are you sure you want to sign out of Zippy Admin Console?
+            </p>
+            <div className="flex gap-2.5">
+              <button
+                type="button"
+                onClick={() => setLogoutModalOpen(false)}
+                className="flex-1 h-11 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-black hover:bg-slate-50 transition cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setLogoutModalOpen(false);
+                  onLogout?.();
+                }}
+                className="flex-1 h-11 rounded-xl bg-[#e11d48] hover:bg-rose-700 text-white text-xs font-black transition cursor-pointer shadow-md shadow-rose-500/20"
+              >
+                Sign Out
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {bulkConfirmType && (
+        <div className="fixed inset-0 z-[130] flex items-center justify-center bg-slate-900/55 backdrop-blur-sm px-4">
+          <div className="absolute inset-0" onClick={() => setBulkConfirmType(null)} />
+          <div className="relative bg-white rounded-[28px] shadow-2xl p-6 max-w-sm w-full admin-modal-pop border border-slate-100 text-center">
+            <div
+              className={`w-14 h-14 rounded-2xl border flex items-center justify-center mx-auto mb-4 ${
+                bulkConfirmType === 'approve'
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-600'
+                  : 'bg-[#fff1f2] border-[#fecdd3] text-[#e11d48]'
+              }`}
+            >
+              <svg className="w-7 h-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d={
+                    bulkConfirmType === 'approve'
+                      ? 'M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z'
+                      : 'M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z'
+                  }
+                />
+              </svg>
+            </div>
+            <h3 className="text-lg font-black text-slate-900">
+              {bulkConfirmType === 'approve'
+                ? 'Approve Selected Sellers?'
+                : 'Reject Selected Sellers?'}
+            </h3>
+            <p className="text-xs font-semibold text-slate-500 mt-1.5 leading-relaxed mb-6">
+              Are you sure you want to {bulkConfirmType} {selectedSellers.length} seller(s)?
+            </p>
+            <div className="flex gap-2.5">
+              <button
+                type="button"
+                onClick={() => setBulkConfirmType(null)}
+                className="flex-1 h-11 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-black hover:bg-slate-50 transition cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => executeBulkAction(bulkConfirmType)}
+                className={`flex-1 h-11 rounded-xl text-white text-xs font-black transition cursor-pointer shadow-md ${
+                  bulkConfirmType === 'approve'
+                    ? 'bg-emerald-600 hover:bg-emerald-700'
+                    : 'bg-[#e11d48] hover:bg-rose-700'
+                }`}
+              >
+                {bulkConfirmType === 'approve' ? 'Approve All' : 'Reject All'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {confirmDialog && (
-        <div className="fixed inset-0 z-[110] flex items-center justify-center bg-gray-900/55 backdrop-blur-sm px-4">
-          <div className="absolute inset-0" onClick={() => !actionId && setConfirmDialog(null)}></div>
+        <div className="fixed inset-0 z-[120] flex items-center justify-center bg-gray-900/55 backdrop-blur-sm px-4">
+          <div className="absolute inset-0" onClick={() => !actionId && setConfirmDialog(null)} />
           <div className="relative bg-white rounded-[2rem] shadow-2xl p-7 max-w-md w-full admin-modal-pop border border-gray-100">
-            <div className={`w-14 h-14 rounded-2xl flex items-center justify-center mb-5 ${
-              confirmDialog.action === 'approve'
-                ? 'bg-emerald-50 border border-emerald-100 text-emerald-600'
-                : 'bg-rose-50 border border-rose-100 text-rose-600'
-            }`}>
+            <div
+              className={`w-14 h-14 rounded-2xl flex items-center justify-center mb-5 ${
+                confirmDialog.action === 'approve'
+                  ? 'bg-emerald-50 border border-emerald-100 text-emerald-600'
+                  : 'bg-rose-50 border border-rose-100 text-rose-600'
+              }`}
+            >
               {confirmDialog.action === 'approve' ? (
                 <svg className="h-7 w-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
                   <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -13180,7 +13435,9 @@ function AdminDashboardView({ user, onLogout }) {
             </div>
 
             <h3 className="text-xl font-black text-gray-900 mb-2">
-              {confirmDialog.action === 'approve' ? 'Approve Seller Account?' : 'Reject Seller Application?'}
+              {confirmDialog.action === 'approve'
+                ? 'Approve Seller Account?'
+                : 'Reject Seller Application?'}
             </h3>
             <p className="text-xs md:text-sm text-gray-500 font-bold mb-5 leading-relaxed">
               {confirmDialog.action === 'approve'
@@ -13193,13 +13450,18 @@ function AdminDashboardView({ user, onLogout }) {
                 {String(confirmDialog.seller.name || 'S').charAt(0).toUpperCase()}
               </div>
               <div className="min-w-0 flex-1">
-                <p className="font-black text-sm text-gray-900 truncate">{confirmDialog.seller.name || 'Unnamed Seller'}</p>
-                <p className="text-xs font-bold text-gray-500 truncate">{confirmDialog.seller.email || 'no-email@zippy.com'}</p>
+                <p className="font-black text-sm text-gray-900 truncate">
+                  {confirmDialog.seller.name || 'Unnamed Seller'}
+                </p>
+                <p className="text-xs font-bold text-gray-500 truncate">
+                  {confirmDialog.seller.email || 'no-email@zippy.com'}
+                </p>
               </div>
             </div>
 
             <div className="flex gap-3">
               <button
+                type="button"
                 onClick={() => setConfirmDialog(null)}
                 disabled={!!actionId}
                 className="flex-1 px-5 py-3 rounded-xl border border-gray-200 bg-white text-gray-700 font-black text-xs md:text-sm hover:bg-gray-50 transition-colors disabled:opacity-50 cursor-pointer"
@@ -13207,6 +13469,7 @@ function AdminDashboardView({ user, onLogout }) {
                 Cancel
               </button>
               <button
+                type="button"
                 onClick={() =>
                   confirmDialog.action === 'approve'
                     ? handleApprove(confirmDialog.seller)
@@ -13221,30 +13484,110 @@ function AdminDashboardView({ user, onLogout }) {
               >
                 {actionId ? (
                   <>
-                    <span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin"></span>
+                    <span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />
                     Processing...
                   </>
-                ) : confirmDialog.action === 'approve' ? 'Confirm Approve' : 'Confirm Reject'}
+                ) : confirmDialog.action === 'approve' ? (
+                  'Confirm Approve'
+                ) : (
+                  'Confirm Reject'
+                )}
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* SLIDE-OVER APPLICANT INSPECTOR DRAWER */}
+      {selectedTicket && (
+        <div className="fixed inset-0 z-[125] flex items-center justify-center bg-slate-900/55 backdrop-blur-sm px-4">
+          <div className="absolute inset-0" onClick={() => !savingReply && setSelectedTicket(null)} />
+          <div className="relative bg-white rounded-[28px] shadow-2xl p-6 max-w-lg w-full admin-modal-pop border border-slate-100">
+            <div className="flex items-start justify-between gap-3 mb-4">
+              <div>
+                <h3 className="text-lg font-black text-slate-900">
+                  Ticket #{selectedTicket.id || selectedTicket.ticketId}
+                </h3>
+                <p className="text-xs font-semibold text-slate-500 mt-0.5">
+                  {selectedTicket.name} · {selectedTicket.category}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedTicket(null)}
+                className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 font-black flex items-center justify-center cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 mb-4">
+              <p className="text-xs font-semibold text-slate-700 leading-relaxed">
+                {selectedTicket.message}
+              </p>
+            </div>
+
+            <p className="text-[10px] font-black text-slate-400 uppercase tracking-wider mb-2">
+              QUICK REPLIES
+            </p>
+            <div className="flex gap-2 overflow-x-auto pb-2 mb-3">
+              {QUICK_REPLIES.map((qr) => (
+                <button
+                  key={qr}
+                  type="button"
+                  onClick={() => setReplyText(qr)}
+                  className="shrink-0 max-w-[230px] truncate bg-[#eef4ff] border border-[#bfdbfe] text-[#0b5cff] text-[11px] font-bold px-3 py-1.5 rounded-xl hover:bg-blue-100 transition cursor-pointer"
+                >
+                  {qr}
+                </button>
+              ))}
+            </div>
+
+            <p className="text-[10px] font-black text-slate-400 uppercase tracking-wider mb-1.5">
+              REPLY TO CUSTOMER
+            </p>
+            <textarea
+              rows={4}
+              value={replyText}
+              onChange={(e) => setReplyText(e.target.value)}
+              placeholder="Write your resolution or update for the customer..."
+              className="w-full bg-slate-50 border border-slate-200 rounded-2xl p-3 text-xs font-semibold text-slate-900 placeholder-slate-400 focus:outline-none focus:bg-white focus:border-[#0b5cff] mb-4 resize-none"
+            />
+
+            <div className="flex gap-2.5">
+              <button
+                type="button"
+                disabled={savingReply}
+                onClick={() => handleUpdateTicket('IN_PROGRESS')}
+                className="flex-1 h-11 rounded-xl bg-[#eef4ff] border border-[#bfdbfe] text-[#0b5cff] text-xs font-black hover:bg-blue-100 transition cursor-pointer disabled:opacity-60"
+              >
+                In Progress
+              </button>
+              <button
+                type="button"
+                disabled={savingReply}
+                onClick={() => handleUpdateTicket('RESOLVED')}
+                className="flex-[1.3] h-11 rounded-xl bg-[#059669] hover:bg-emerald-700 text-white text-xs font-black transition cursor-pointer disabled:opacity-60 shadow-md shadow-emerald-500/20"
+              >
+                {savingReply ? 'Saving...' : 'Reply & Resolve'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {inspectedSeller && (
         <div className="fixed inset-0 z-[100] flex justify-end bg-gray-900/45 backdrop-blur-xs">
-          <div className="flex-1" onClick={() => setInspectedSeller(null)}></div>
+          <div className="flex-1" onClick={() => setInspectedSeller(null)} />
           <div className="w-full max-w-md bg-white h-full shadow-2xl admin-drawer-in flex flex-col justify-between border-l border-gray-200 overflow-y-auto">
             <div>
-              {/* Drawer Header */}
               <div className="p-6 bg-gradient-to-br from-[#0b5cff] via-blue-700 to-[#111827] text-white relative overflow-hidden">
-                <div className="absolute -top-12 -right-12 w-36 h-36 bg-white/10 rounded-full blur-2xl"></div>
+                <div className="absolute -top-12 -right-12 w-36 h-36 bg-white/10 rounded-full blur-2xl" />
                 <div className="relative z-10 flex justify-between items-start mb-5">
                   <span className="text-[10px] font-black uppercase tracking-[0.2em] bg-white/15 border border-white/20 px-3 py-1 rounded-full">
                     Applicant Inspector
                   </span>
                   <button
+                    type="button"
                     onClick={() => setInspectedSeller(null)}
                     className="w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 text-white font-black flex items-center justify-center cursor-pointer transition"
                   >
@@ -13257,23 +13600,28 @@ function AdminDashboardView({ user, onLogout }) {
                     {String(inspectedSeller.name || 'S').charAt(0).toUpperCase()}
                   </div>
                   <div className="min-w-0">
-                    <h3 className="text-xl font-black truncate">{inspectedSeller.name || 'Unnamed Seller'}</h3>
-                    <p className="text-xs font-semibold text-blue-100/80 truncate mt-0.5">{inspectedSeller.email || 'No email'}</p>
+                    <h3 className="text-xl font-black truncate">
+                      {inspectedSeller.name || 'Unnamed Seller'}
+                    </h3>
+                    <p className="text-xs font-semibold text-blue-100/80 truncate mt-0.5">
+                      {inspectedSeller.email || 'No email'}
+                    </p>
                     <span className="inline-flex items-center gap-1.5 mt-2 text-[10px] font-black bg-amber-400/20 text-amber-200 border border-amber-300/30 px-2.5 py-0.5 rounded-full uppercase">
-                      <span className="w-1.5 h-1.5 rounded-full bg-amber-300 animate-pulse"></span>
+                      <span className="w-1.5 h-1.5 rounded-full bg-amber-300 animate-pulse" />
                       Pending Verification
                     </span>
                   </div>
                 </div>
               </div>
 
-              {/* Drawer Body */}
               <div className="p-6 space-y-5">
-                {/* Metadata */}
                 <div className="bg-[#f6f7fb] rounded-2xl p-4 border border-gray-200/70 space-y-3">
                   <div className="flex justify-between items-center">
-                    <span className="text-[11px] font-black text-gray-400 uppercase">Application ID</span>
+                    <span className="text-[11px] font-black text-gray-400 uppercase">
+                      Application ID
+                    </span>
                     <button
+                      type="button"
                       onClick={() => handleCopy(inspectedSeller._id, 'drawer-id')}
                       className="text-xs font-black text-gray-800 hover:text-[#0b5cff] flex items-center gap-1.5 cursor-pointer"
                     >
@@ -13286,6 +13634,7 @@ function AdminDashboardView({ user, onLogout }) {
                   <div className="flex justify-between items-center">
                     <span className="text-[11px] font-black text-gray-400 uppercase">Email</span>
                     <button
+                      type="button"
                       onClick={() => handleCopy(inspectedSeller.email, 'drawer-email')}
                       className="text-xs font-black text-gray-800 hover:text-[#0b5cff] flex items-center gap-1.5 cursor-pointer truncate max-w-[210px]"
                     >
@@ -13297,29 +13646,51 @@ function AdminDashboardView({ user, onLogout }) {
                   </div>
                 </div>
 
-                {/* Automated Readiness Checklist */}
                 <div>
-                  <p className="text-[11px] font-black text-gray-400 uppercase tracking-widest mb-2.5">Quick Readiness Check</p>
+                  <p className="text-[11px] font-black text-gray-400 uppercase tracking-widest mb-2.5">
+                    Quick Readiness Check
+                  </p>
                   <div className="space-y-2">
                     {[
-                      { label: 'Valid applicant name provided', ok: Boolean(inspectedSeller.name && inspectedSeller.name.trim().length >= 2) },
-                      { label: 'Valid email syntax detected', ok: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(inspectedSeller.email || '') },
-                      { label: 'Unique MongoDB record active', ok: Boolean(inspectedSeller._id) },
+                      {
+                        label: 'Valid applicant name provided',
+                        ok: Boolean(
+                          inspectedSeller.name && inspectedSeller.name.trim().length >= 2
+                        ),
+                      },
+                      {
+                        label: 'Valid email syntax detected',
+                        ok: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(inspectedSeller.email || ''),
+                      },
+                      {
+                        label: 'Unique MongoDB record active',
+                        ok: Boolean(inspectedSeller._id),
+                      },
                     ].map((chk, idx) => (
-                      <div key={idx} className="flex items-center justify-between bg-white border border-gray-100 rounded-xl px-3.5 py-2.5 shadow-2xs">
+                      <div
+                        key={idx}
+                        className="flex items-center justify-between bg-white border border-gray-100 rounded-xl px-3.5 py-2.5 shadow-2xs"
+                      >
                         <span className="text-xs font-bold text-gray-700">{chk.label}</span>
-                        <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${chk.ok ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>
-                          {chk.ok ? '✓ Pass' : 'Check'}
+                        <span
+                          className={`text-[10px] font-black px-2 py-0.5 rounded-full ${
+                            chk.ok
+                              ? 'bg-emerald-50 text-emerald-700'
+                              : 'bg-amber-50 text-amber-700'
+                          }`}
+                        >
+                          {chk.ok ? 'Pass' : 'Check'}
                         </span>
                       </div>
                     ))}
                   </div>
                 </div>
 
-                {/* Private Admin Notes (Local) */}
                 <div>
                   <div className="flex justify-between items-center mb-2">
-                    <p className="text-[11px] font-black text-gray-400 uppercase tracking-widest">Private Admin Note</p>
+                    <p className="text-[11px] font-black text-gray-400 uppercase tracking-widest">
+                      Private Admin Note
+                    </p>
                     <span className="text-[10px] font-bold text-gray-400">Saved locally</span>
                   </div>
                   <textarea
@@ -13330,6 +13701,7 @@ function AdminDashboardView({ user, onLogout }) {
                     className="w-full bg-[#f6f7fb] border border-gray-200 rounded-xl p-3 text-xs font-bold text-gray-800 focus:outline-none focus:bg-white focus:border-[#0b5cff] focus:ring-2 focus:ring-blue-100 transition-all"
                   />
                   <button
+                    type="button"
                     onClick={() => saveSellerNote(inspectedSeller._id)}
                     className="mt-2 text-xs font-black text-[#0b5cff] hover:text-blue-800 cursor-pointer"
                   >
@@ -13339,16 +13711,21 @@ function AdminDashboardView({ user, onLogout }) {
               </div>
             </div>
 
-            {/* Drawer Footer Actions */}
             <div className="p-5 border-t border-gray-100 bg-gray-50/70 flex gap-3">
               <button
-                onClick={() => setConfirmDialog({ seller: inspectedSeller, action: 'reject' })}
+                type="button"
+                onClick={() =>
+                  setConfirmDialog({ seller: inspectedSeller, action: 'reject' })
+                }
                 className="flex-1 py-3 rounded-xl text-xs font-black text-rose-600 bg-rose-50 border border-rose-200 hover:bg-rose-600 hover:text-white transition-all cursor-pointer"
               >
                 Reject
               </button>
               <button
-                onClick={() => setConfirmDialog({ seller: inspectedSeller, action: 'approve' })}
+                type="button"
+                onClick={() =>
+                  setConfirmDialog({ seller: inspectedSeller, action: 'approve' })
+                }
                 className="flex-1 py-3 rounded-xl text-xs font-black text-white bg-[#0b5cff] hover:bg-emerald-600 transition-all cursor-pointer shadow-md"
               >
                 Approve Seller
@@ -13358,178 +13735,280 @@ function AdminDashboardView({ user, onLogout }) {
         </div>
       )}
 
-      {/* MAIN CONTAINER */}
-      <div className="max-w-[1400px] mx-auto px-4 md:px-8 pt-6 md:pt-8 admin-fade-in">
-
-        {/* TOP BAR */}
-        <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
-          <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-[#0b5cff] to-indigo-600 flex items-center justify-center text-white shadow-lg shadow-blue-500/25">
-              <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
-              </svg>
-            </div>
-            <div>
-              <h1 className="text-xl md:text-2xl font-black text-gray-900 tracking-tight leading-none">Zippy Admin Console</h1>
-              <p className="text-[11px] font-bold text-gray-400 mt-1">Seller Verification & Platform Governance</p>
-            </div>
+      <div className="bg-white border-b border-slate-200 sticky top-0 z-30">
+        <div className="max-w-[1400px] mx-auto px-4 md:px-8 h-16 flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className="text-base md:text-lg font-black text-slate-900 tracking-tight leading-none truncate">
+              Zippy Admin
+            </h1>
+            <p className="text-[11px] font-semibold text-slate-500 mt-1 truncate">
+              Welcome back, {user?.name || 'Admin'}
+            </p>
           </div>
 
-          <div className="flex items-center gap-2.5 flex-wrap">
-            {/* Auto-Sync Toggle */}
+          <div className="flex items-center gap-2">
             <button
-              onClick={() => setAutoSync(v => !v)}
-              className={`px-3.5 py-2 rounded-full text-xs font-black border transition-all cursor-pointer flex items-center gap-2 ${
+              type="button"
+              onClick={() => {
+                setActiveTab('tickets');
+                fetchAllTickets(false);
+              }}
+              aria-label="Open Support Desk"
+              className="relative w-10 h-10 rounded-full bg-[#eef4ff] border border-[#dbeafe] text-[#0b5cff] flex items-center justify-center hover:bg-blue-100 transition cursor-pointer"
+            >
+              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M3 18v-6a9 9 0 0118 0v6M21 19a2 2 0 01-2 2h-1a2 2 0 01-2-2v-3a2 2 0 012-2h3zM3 19a2 2 0 002 2h1a2 2 0 002-2v-3a2 2 0 00-2-2H3z" />
+              </svg>
+              {activeTicketsCount > 0 && (
+                <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#e11d48] border-2 border-white text-[9px] font-black text-white flex items-center justify-center">
+                  {activeTicketsCount > 9 ? '9+' : activeTicketsCount}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => fetchPendingSellers(true)}
+              aria-label="Refresh"
+              className="w-10 h-10 rounded-full bg-slate-50 border border-slate-200 text-slate-700 flex items-center justify-center hover:border-[#0b5cff] hover:text-[#0b5cff] transition cursor-pointer"
+            >
+              <svg
+                className={`w-4 h-4 ${isRefreshing ? 'animate-spin text-[#0b5cff]' : ''}`}
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth={2.3}
+              >
+                <path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+              </svg>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div className="max-w-[1400px] mx-auto px-4 md:px-8 pt-5 admin-fade-in">
+        <div className="pb-4 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+              <span className="text-[10.5px] font-black text-emerald-700 uppercase tracking-widest">
+                OPERATIONS ACTIVE
+              </span>
+            </div>
+            <span className="text-xs font-extrabold text-[#0b5cff]">
+              {queueProgress}% Cleared
+            </span>
+          </div>
+
+          <p className="text-sm font-bold text-slate-700">
+            {pendingSellers.length > 0
+              ? `${pendingSellers.length} seller application${
+                  pendingSellers.length > 1 ? 's' : ''
+                } awaiting verification`
+              : 'Verification queue is completely clear'}
+          </p>
+
+          <div className="w-full h-1.5 rounded-full bg-slate-200 overflow-hidden">
+            <div
+              className="h-full bg-[#0b5cff] rounded-full transition-all duration-700"
+              style={{ width: `${queueProgress}%` }}
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 pt-1.5">
+            <button
+              type="button"
+              onClick={() => setAutoSync((v) => !v)}
+              className={`px-3.5 py-2 rounded-full text-xs font-black border transition cursor-pointer flex items-center gap-2 ${
                 autoSync
                   ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
-                  : 'bg-white border-gray-200 text-gray-600 hover:border-gray-300'
+                  : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300'
               }`}
             >
-              <span className={`w-2 h-2 rounded-full ${autoSync ? 'bg-emerald-500 animate-pulse' : 'bg-gray-300'}`}></span>
+              <span
+                className={`w-2 h-2 rounded-full ${
+                  autoSync ? 'bg-emerald-500 animate-pulse' : 'bg-slate-300'
+                }`}
+              />
               {autoSync ? 'Live Sync ON' : 'Auto-Sync'}
             </button>
 
             <button
+              type="button"
               onClick={handleExportCSV}
-              className="px-3.5 py-2 rounded-full bg-white border border-gray-200 text-gray-700 hover:text-[#0b5cff] hover:border-blue-200 font-black text-xs transition-all cursor-pointer shadow-2xs"
+              className="px-3.5 py-2 rounded-full bg-white border border-slate-200 text-slate-700 hover:text-[#0b5cff] hover:border-blue-200 font-black text-xs transition cursor-pointer"
             >
               ↓ Export CSV
             </button>
 
             <button
-              onClick={() => fetchPendingSellers(true)}
-              className="px-3.5 py-2 rounded-full bg-white border border-gray-200 text-gray-700 hover:text-[#0b5cff] hover:border-blue-200 font-black text-xs transition-all cursor-pointer flex items-center gap-1.5 shadow-2xs"
+              type="button"
+              onClick={() => {
+                setActiveTab('tickets');
+                fetchAllTickets(false);
+              }}
+              className="px-3.5 py-2 rounded-full bg-[#eef4ff] border border-[#bfdbfe] text-[#0b5cff] hover:bg-blue-100 font-black text-xs transition cursor-pointer"
             >
-              <svg className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin text-[#0b5cff]' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-              </svg>
-              Refresh
-            </button>
-
-            <button
-              onClick={onLogout}
-              className="px-4 py-2 rounded-full bg-gray-900 hover:bg-rose-600 text-white font-black text-xs transition-all cursor-pointer shadow-md"
-            >
-              Sign Out
+              Support Desk ({activeTicketsCount} open)
             </button>
           </div>
         </div>
 
-        {/* HERO EXECUTIVE BANNER + KPI GRID */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch mb-6">
+        <button
+          type="button"
+          onClick={() => {
+            setActiveTab('tickets');
+            fetchAllTickets(false);
+          }}
+          className="w-full text-left bg-white rounded-[20px] border border-slate-200 hover:border-[#0b5cff]/50 p-4 flex items-center gap-3.5 mb-4 transition cursor-pointer shadow-2xs"
+        >
+          <div className="w-11 h-11 rounded-[14px] bg-[#eef4ff] text-[#0b5cff] flex items-center justify-center shrink-0">
+            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M3 18v-6a9 9 0 0118 0v6M21 19a2 2 0 01-2 2h-1a2 2 0 01-2-2v-3a2 2 0 012-2h3zM3 19a2 2 0 002 2h1a2 2 0 002-2v-3a2 2 0 00-2-2H3z" />
+            </svg>
+          </div>
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-sm font-black text-slate-900">Customer Support Desk</span>
+              <span
+                className={`text-[10px] font-black px-2 py-0.5 rounded-full border ${
+                  activeTicketsCount > 0
+                    ? 'bg-amber-50 border-amber-200 text-amber-700'
+                    : 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                }`}
+              >
+                {activeTicketsCount > 0 ? `${activeTicketsCount} OPEN` : 'ALL CLEAR'}
+              </span>
+            </div>
+            <p className="text-xs font-semibold text-slate-500 mt-0.5 truncate">
+              Reply, update status &amp; resolve tickets · {ticketCounts.all} total
+            </p>
+          </div>
+          <span className="text-slate-400 font-black text-lg">›</span>
+        </button>
 
-          {/* Hero Card (7 cols) */}
-          <div className="lg:col-span-7 relative overflow-hidden rounded-[2rem] bg-gradient-to-br from-[#0b5cff] via-blue-700 to-[#111827] p-6 md:p-7 text-white shadow-[0_20px_50px_rgba(11,92,255,0.22)] flex flex-col justify-between">
-            <div className="absolute -top-20 -right-20 w-56 h-56 bg-white/10 rounded-full blur-3xl pointer-events-none"></div>
-            <div className="absolute -bottom-20 -left-16 w-48 h-48 bg-emerald-400/15 rounded-full blur-3xl pointer-events-none"></div>
-
-            <div className="relative z-10 flex items-center justify-between gap-4 pb-5 border-b border-white/15">
-              <div>
-                <span className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-[0.2em] bg-white/15 px-3 py-1 rounded-full text-blue-100 mb-2.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-                  Operations Active
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
+          {[
+            {
+              label: 'PENDING QUEUE',
+              value: pendingSellers.length,
+              color: 'text-amber-600',
+              dot: 'bg-amber-500',
+              sub: 'Needs review',
+            },
+            {
+              label: 'APPROVED',
+              value: approvedCount,
+              color: 'text-emerald-600',
+              dot: 'bg-emerald-500',
+              sub: 'This session',
+            },
+            {
+              label: 'REJECTED',
+              value: rejectedCount,
+              color: 'text-rose-600',
+              dot: 'bg-rose-500',
+              sub: 'This session',
+            },
+            {
+              label: 'APPROVAL RATE',
+              value: `${approvalRate}%`,
+              color: 'text-[#0b5cff]',
+              dot: 'bg-[#0b5cff]',
+              sub: `${totalReviewed} reviewed`,
+            },
+          ].map((kpi) => (
+            <div
+              key={kpi.label}
+              className="bg-white rounded-[18px] border border-slate-200/90 p-4 shadow-2xs"
+            >
+              <div className="flex items-center justify-between mb-1.5">
+                <span className="text-[10px] font-black text-slate-400 tracking-wider">
+                  {kpi.label}
                 </span>
-                <h2 className="text-2xl md:text-3xl font-black tracking-tight">
-                  Welcome back, {user?.name || 'Admin'}
-                </h2>
-                <p className="text-xs md:text-sm font-semibold text-blue-100/80 mt-1">
-                  {pendingSellers.length > 0
-                    ? `You have ${pendingSellers.length} seller application${pendingSellers.length > 1 ? 's' : ''} awaiting verification.`
-                    : 'Your verification queue is completely clear.'}
-                </p>
+                <span className={`w-2 h-2 rounded-full ${kpi.dot}`} />
               </div>
+              <p className={`text-2xl font-black tracking-tight ${kpi.color}`}>{kpi.value}</p>
+              <p className="text-[11px] font-bold text-slate-400 mt-0.5">{kpi.sub}</p>
             </div>
-
-            {/* Session Velocity Bar */}
-            <div className="relative z-10 mt-5 bg-black/20 rounded-2xl p-4 border border-white/10">
-              <div className="flex justify-between items-center text-xs font-bold mb-2">
-                <span className="text-blue-100">Session Queue Clearance</span>
-                <span className="text-white font-black">{queueProgress}% Cleared</span>
-              </div>
-              <div className="w-full bg-white/15 rounded-full h-2 overflow-hidden">
-                <div
-                  className="h-full bg-gradient-to-r from-emerald-300 to-cyan-300 rounded-full transition-all duration-700"
-                  style={{ width: `${queueProgress}%` }}
-                ></div>
-              </div>
-            </div>
-          </div>
-
-          {/* 4 KPI Tiles (5 cols) */}
-          <div className="lg:col-span-5 grid grid-cols-2 gap-3.5">
-            {[
-              { label: 'Pending Queue', value: pendingSellers.length, color: 'text-amber-600', bg: 'bg-amber-50', dot: 'bg-amber-500', sub: 'Needs review' },
-              { label: 'Approved', value: approvedCount, color: 'text-emerald-600', bg: 'bg-emerald-50', dot: 'bg-emerald-500', sub: 'This session' },
-              { label: 'Rejected', value: rejectedCount, color: 'text-rose-600', bg: 'bg-rose-50', dot: 'bg-rose-500', sub: 'This session' },
-              { label: 'Approval Rate', value: `${approvalRate}%`, color: 'text-[#0b5cff]', bg: 'bg-blue-50', dot: 'bg-[#0b5cff]', sub: `${totalReviewed} reviewed` },
-            ].map((kpi, idx) => (
-              <div key={idx} className="bg-white rounded-[1.5rem] border border-gray-200/80 p-4 md:p-5 shadow-2xs flex flex-col justify-between hover:border-blue-200 transition-all">
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">{kpi.label}</span>
-                  <span className={`w-2 h-2 rounded-full ${kpi.dot}`}></span>
-                </div>
-                <div>
-                  <p className={`text-2xl md:text-3xl font-black tracking-tight ${kpi.color}`}>{kpi.value}</p>
-                  <p className="text-[11px] font-bold text-gray-400 mt-0.5">{kpi.sub}</p>
-                </div>
-              </div>
-            ))}
-          </div>
+          ))}
         </div>
 
-        {/* MAIN WORKSPACE PANEL */}
-        <div className="bg-white rounded-[2rem] border border-gray-200/80 shadow-[0_12px_40px_-15px_rgba(0,0,0,0.06)] overflow-hidden">
-
-          {/* Toolbar */}
-          <div className="border-b border-gray-100 px-4 md:px-6 py-4 space-y-3">
+        <div className="bg-white rounded-[22px] border border-slate-200/90 shadow-xs overflow-hidden">
+          <div className="border-b border-slate-100 px-4 md:px-6 py-4 space-y-3">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-
-              {/* Primary Tabs */}
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 overflow-x-auto pb-1 lg:pb-0">
                 <button
+                  type="button"
                   onClick={() => setActiveTab('queue')}
-                  className={`px-4 py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${
+                  className={`px-4 py-2 rounded-xl text-xs font-black transition cursor-pointer whitespace-nowrap ${
                     activeTab === 'queue'
                       ? 'bg-[#0b5cff] text-white shadow-sm'
-                      : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                   }`}
                 >
                   Pending Queue ({pendingSellers.length})
                 </button>
                 <button
+                  type="button"
+                  onClick={() => {
+                    setActiveTab('tickets');
+                    fetchAllTickets(false);
+                  }}
+                  className={`px-4 py-2 rounded-xl text-xs font-black transition cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
+                    activeTab === 'tickets'
+                      ? 'bg-[#0b5cff] text-white shadow-sm'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                  }`}
+                >
+                  <span>Support Desk</span>
+                  {activeTicketsCount > 0 && (
+                    <span
+                      className={`text-[10px] px-1.5 py-0.5 rounded-full font-black ${
+                        activeTab === 'tickets'
+                          ? 'bg-white/20 text-white'
+                          : 'bg-amber-100 text-amber-800'
+                      }`}
+                    >
+                      {activeTicketsCount}
+                    </span>
+                  )}
+                </button>
+                <button
+                  type="button"
                   onClick={() => setActiveTab('activity')}
-                  className={`px-4 py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${
+                  className={`px-4 py-2 rounded-xl text-xs font-black transition cursor-pointer whitespace-nowrap ${
                     activeTab === 'activity'
                       ? 'bg-[#0b5cff] text-white shadow-sm'
-                      : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                   }`}
                 >
                   Audit Log ({activityLog.length})
                 </button>
                 <button
-               onClick={() => setActiveTab('promotions')}
-               className={`px-4 py-2 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-1.5 ${
-                 activeTab === 'promotions'
-                   ? 'bg-[#0b5cff] text-white shadow-sm'
-                   : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-               }`}
-             >
-               <span>Discounts &amp; Offers</span>
-               {pendingDiscountsCount > 0 && (
-                 <span
-                   className={`text-[10px] px-1.5 py-0.5 rounded-full font-black ${
-                     activeTab === 'promotions'
-                       ? 'bg-white/20 text-white'
-                       : 'bg-amber-100 text-amber-800'
-                   }`}
-                 >
-                   {pendingDiscountsCount}
-                 </span>
-               )}
-             </button>
+                  type="button"
+                  onClick={() => setActiveTab('promotions')}
+                  className={`px-4 py-2 rounded-xl text-xs font-black transition cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
+                    activeTab === 'promotions'
+                      ? 'bg-[#0b5cff] text-white shadow-sm'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                  }`}
+                >
+                  <span>Discounts &amp; Offers</span>
+                  {pendingDiscountsCount > 0 && (
+                    <span
+                      className={`text-[10px] px-1.5 py-0.5 rounded-full font-black ${
+                        activeTab === 'promotions'
+                          ? 'bg-white/20 text-white'
+                          : 'bg-amber-100 text-amber-800'
+                      }`}
+                    >
+                      {pendingDiscountsCount}
+                    </span>
+                  )}
+                </button>
               </div>
 
-              {/* Search, Sort, View Toggle */}
               {activeTab === 'queue' && (
                 <div className="flex flex-wrap items-center gap-2.5">
                   <div className="relative flex-1 sm:w-64">
@@ -13559,17 +14038,23 @@ function AdminDashboardView({ user, onLogout }) {
 
                   <div className="flex bg-gray-100 p-1 rounded-xl">
                     <button
+                      type="button"
                       onClick={() => setViewMode('table')}
                       className={`px-3 py-1.5 rounded-lg text-[11px] font-black transition cursor-pointer ${
-                        viewMode === 'table' ? 'bg-white text-gray-900 shadow-2xs' : 'text-gray-500'
+                        viewMode === 'table'
+                          ? 'bg-white text-gray-900 shadow-2xs'
+                          : 'text-gray-500'
                       }`}
                     >
                       Table
                     </button>
                     <button
+                      type="button"
                       onClick={() => setViewMode('grid')}
                       className={`px-3 py-1.5 rounded-lg text-[11px] font-black transition cursor-pointer ${
-                        viewMode === 'grid' ? 'bg-white text-gray-900 shadow-2xs' : 'text-gray-500'
+                        viewMode === 'grid'
+                          ? 'bg-white text-gray-900 shadow-2xs'
+                          : 'text-gray-500'
                       }`}
                     >
                       Grid
@@ -13579,7 +14064,6 @@ function AdminDashboardView({ user, onLogout }) {
               )}
             </div>
 
-            {/* Bulk Action Bar */}
             {activeTab === 'queue' && selectedSellers.length > 0 && (
               <div className="flex flex-wrap items-center justify-between gap-3 bg-blue-50 border border-blue-200/70 rounded-xl px-4 py-2.5">
                 <p className="text-xs font-black text-[#0b5cff]">
@@ -13587,6 +14071,7 @@ function AdminDashboardView({ user, onLogout }) {
                 </p>
                 <div className="flex items-center gap-2">
                   <button
+                    type="button"
                     onClick={() => setSelectedSellers([])}
                     disabled={bulkProcessing}
                     className="text-xs font-black text-gray-600 hover:text-gray-900 px-2 py-1 cursor-pointer"
@@ -13594,14 +14079,16 @@ function AdminDashboardView({ user, onLogout }) {
                     Clear
                   </button>
                   <button
-                    onClick={() => handleBulkAction('reject')}
+                    type="button"
+                    onClick={() => setBulkConfirmType('reject')}
                     disabled={bulkProcessing}
                     className="bg-rose-600 hover:bg-rose-700 text-white text-xs font-black px-3.5 py-1.5 rounded-lg transition cursor-pointer disabled:opacity-50"
                   >
                     Reject Selected
                   </button>
                   <button
-                    onClick={() => handleBulkAction('approve')}
+                    type="button"
+                    onClick={() => setBulkConfirmType('approve')}
                     disabled={bulkProcessing}
                     className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black px-3.5 py-1.5 rounded-lg transition cursor-pointer disabled:opacity-50 shadow-sm"
                   >
@@ -13612,7 +14099,6 @@ function AdminDashboardView({ user, onLogout }) {
             )}
           </div>
 
-          {/* TAB 1: PENDING QUEUE */}
           {activeTab === 'promotions' ? (
             <AdminPromotionsPanel
               apiUrl={API_URL}
@@ -13620,17 +14106,165 @@ function AdminDashboardView({ user, onLogout }) {
               showToast={showToast}
               onPendingCountChange={setPendingDiscountsCount}
             />
+          ) : activeTab === 'tickets' ? (
+            <div className="p-4 md:p-6 bg-[#fafafc] space-y-4">
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                <div className="relative flex-1 max-w-md">
+                  <svg className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                  </svg>
+                  <input
+                    id="zippy-ticket-search"
+                    type="text"
+                    value={ticketSearch}
+                    onChange={(e) => setTicketSearch(e.target.value)}
+                    placeholder="Search ticket ID, customer, order... (Press /)"
+                    className="w-full bg-white border border-slate-200 rounded-xl pl-10 pr-3 py-2 text-xs font-bold text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#0b5cff]"
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {[
+                    { key: 'ALL', label: `All (${ticketCounts.all})` },
+                    { key: 'OPEN', label: `Open (${ticketCounts.open})` },
+                    { key: 'IN_PROGRESS', label: `In Progress (${ticketCounts.inProgress})` },
+                    { key: 'RESOLVED', label: `Resolved (${ticketCounts.resolved})` },
+                  ].map((f) => {
+                    const active = ticketFilter === f.key;
+                    return (
+                      <button
+                        key={f.key}
+                        type="button"
+                        onClick={() => setTicketFilter(f.key)}
+                        className={`px-3 py-1.5 rounded-full text-[11.5px] font-extrabold transition cursor-pointer ${
+                          active
+                            ? 'bg-[#0b5cff] text-white'
+                            : 'bg-slate-200/70 text-slate-600 hover:bg-slate-200'
+                        }`}
+                      >
+                        {f.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {loadingTickets ? (
+                <div className="space-y-3">
+                  {[1, 2, 3].map((i) => (
+                    <div key={i} className="h-32 bg-slate-200/60 rounded-2xl animate-pulse" />
+                  ))}
+                </div>
+              ) : filteredTickets.length === 0 ? (
+                <div className="text-center py-16 bg-white rounded-2xl border border-slate-200">
+                  <p className="text-base font-black text-slate-900">No tickets found</p>
+                  <p className="text-xs font-semibold text-slate-400 mt-1">
+                    Customer support tickets from Web and Mobile will appear here.
+                  </p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+                  {filteredTickets.map((t) => {
+                    const tid = t.id || t.ticketId || t._id;
+                    const statusUpper = String(t.status || 'OPEN').toUpperCase();
+                    const statusCls =
+                      statusUpper === 'RESOLVED'
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        : statusUpper === 'IN_PROGRESS'
+                        ? 'bg-blue-50 text-[#0b5cff] border-blue-200'
+                        : 'bg-amber-50 text-amber-700 border-amber-200';
+                    const prioCls =
+                      t.priority === 'Urgent'
+                        ? 'bg-rose-50 text-rose-600 border-rose-200'
+                        : t.priority === 'High'
+                        ? 'bg-orange-50 text-orange-700 border-orange-200'
+                        : 'bg-slate-100 text-slate-600 border-slate-200';
+
+                    return (
+                      <div
+                        key={tid}
+                        className="bg-white rounded-[20px] p-4 border border-slate-200 flex flex-col justify-between gap-3"
+                      >
+                        <div className="space-y-2.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="bg-[#eef4ff] text-[#0b5cff] text-[11px] font-black px-2 py-0.5 rounded-lg">
+                                #{tid}
+                              </span>
+                              <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-md border ${prioCls}`}>
+                                {t.priority || 'Normal'}
+                              </span>
+                              <span className="text-[10px] font-extrabold text-slate-400">
+                                {t.source || 'MOBILE'}
+                              </span>
+                            </div>
+
+                            <span className={`text-[10px] font-black px-2.5 py-0.5 rounded-full border ${statusCls}`}>
+                              {statusUpper.replace('_', ' ')}
+                            </span>
+                          </div>
+
+                          <div>
+                            <h4 className="text-sm font-black text-slate-900">{t.category}</h4>
+                            <p className="text-xs font-medium text-slate-600 mt-1 leading-relaxed">
+                              {t.message}
+                            </p>
+                          </div>
+
+                          <div className="bg-slate-50 rounded-xl px-3 py-2">
+                            <p className="text-xs font-extrabold text-slate-900 truncate">
+                              {t.name} · {t.contact}
+                            </p>
+                            <p className="text-[11px] font-semibold text-slate-500 mt-0.5">
+                              {formatTicketDate(t.createdAt)}
+                              {t.orderId ? ` · Order ${t.orderId}` : ''}
+                            </p>
+                          </div>
+
+                          {t.adminReply && (
+                            <div className="bg-[#eef4ff] border border-[#bfdbfe] rounded-xl p-2.5">
+                              <p className="text-[9.5px] font-black text-[#0b5cff] uppercase mb-0.5">
+                                YOUR REPLY
+                              </p>
+                              <p className="text-xs font-semibold text-slate-800 leading-relaxed">
+                                {t.adminReply}
+                              </p>
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="flex items-center gap-2 pt-3 border-t border-slate-100">
+                          <a
+                            href={getContactHref(t)}
+                            className="px-3.5 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-extrabold flex items-center justify-center transition"
+                          >
+                            Contact
+                          </a>
+                          <button
+                            type="button"
+                            onClick={() => openReplyModal(t)}
+                            className="flex-1 h-9 rounded-xl bg-[#0b5cff] hover:bg-blue-700 text-white text-xs font-black transition cursor-pointer"
+                          >
+                            {t.adminReply ? 'Update Reply' : 'Reply & Solve'}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           ) : activeTab === 'queue' ? (
             loading ? (
               <div className="p-6 space-y-3">
-                {[1, 2, 3, 4, 5].map(i => (
-                  <div key={i} className="h-16 bg-gray-100 rounded-xl animate-pulse"></div>
+                {[1, 2, 3, 4, 5].map((i) => (
+                  <div key={i} className="h-16 bg-gray-100 rounded-xl animate-pulse" />
                 ))}
               </div>
             ) : filteredSellers.length === 0 ? (
               <div className="text-center py-20 px-4">
-                <div className="w-20 h-20 rounded-3xl bg-blue-50 border border-blue-100 flex items-center justify-center mx-auto mb-5 text-3xl">
-                  {searchQuery ? '🔍' : '✅'}
+                <div className="w-16 h-16 rounded-2xl bg-blue-50 border border-blue-100 flex items-center justify-center mx-auto mb-4 text-[#0b5cff] font-black text-2xl">
+                  ✓
                 </div>
                 <h3 className="text-lg font-black text-gray-900 mb-1">
                   {searchQuery ? 'No matching sellers found' : 'All caught up!'}
@@ -13648,14 +14282,25 @@ function AdminDashboardView({ user, onLogout }) {
                     <input
                       type="checkbox"
                       className="admin-checkbox"
-                      checked={paginatedSellers.length > 0 && paginatedSellers.every(s => selectedSellers.includes(s._id))}
+                      checked={
+                        paginatedSellers.length > 0 &&
+                        paginatedSellers.every((s) => selectedSellers.includes(s._id))
+                      }
                       onChange={toggleSelectAllOnPage}
                     />
                   </div>
-                  <div className="col-span-4 text-[10px] font-black text-gray-400 uppercase tracking-widest">Applicant</div>
-                  <div className="col-span-3 text-[10px] font-black text-gray-400 uppercase tracking-widest">Email</div>
-                  <div className="col-span-1 text-[10px] font-black text-gray-400 uppercase tracking-widest">Note</div>
-                  <div className="col-span-3 text-[10px] font-black text-gray-400 uppercase tracking-widest text-right">Actions</div>
+                  <div className="col-span-4 text-[10px] font-black text-gray-400 uppercase tracking-widest">
+                    Applicant
+                  </div>
+                  <div className="col-span-3 text-[10px] font-black text-gray-400 uppercase tracking-widest">
+                    Email
+                  </div>
+                  <div className="col-span-1 text-[10px] font-black text-gray-400 uppercase tracking-widest">
+                    Note
+                  </div>
+                  <div className="col-span-3 text-[10px] font-black text-gray-400 uppercase tracking-widest text-right">
+                    Actions
+                  </div>
                 </div>
 
                 <div className="divide-y divide-gray-100">
@@ -13700,28 +14345,35 @@ function AdminDashboardView({ user, onLogout }) {
                         </div>
 
                         <div className="hidden md:block md:col-span-3 min-w-0">
-                          <p className="text-xs font-bold text-gray-600 truncate">{seller.email || 'no-email@zippy.com'}</p>
+                          <p className="text-xs font-bold text-gray-600 truncate">
+                            {seller.email || 'no-email@zippy.com'}
+                          </p>
                         </div>
 
                         <div className="hidden md:block md:col-span-1">
                           <button
+                            type="button"
                             onClick={() => openInspector(seller)}
                             className={`text-[10px] font-black px-2 py-1 rounded-lg cursor-pointer ${
-                              hasNote ? 'bg-blue-50 text-[#0b5cff]' : 'bg-gray-100 text-gray-400 hover:text-gray-700'
+                              hasNote
+                                ? 'bg-blue-50 text-[#0b5cff]'
+                                : 'bg-gray-100 text-gray-400 hover:text-gray-700'
                             }`}
                           >
-                            {hasNote ? '📝 View' : '+ Note'}
+                            {hasNote ? 'View' : '+ Note'}
                           </button>
                         </div>
 
                         <div className="md:col-span-3 flex items-center gap-2 md:justify-end">
                           <button
+                            type="button"
                             onClick={() => openInspector(seller)}
                             className="px-3 py-2 rounded-xl text-xs font-black text-gray-600 bg-gray-100 hover:bg-gray-200 transition cursor-pointer"
                           >
                             Inspect
                           </button>
                           <button
+                            type="button"
                             onClick={() => setConfirmDialog({ seller, action: 'reject' })}
                             disabled={isBusy}
                             className="flex-1 md:flex-none px-3 py-2 rounded-xl text-xs font-black text-rose-600 bg-rose-50 border border-rose-100 hover:bg-rose-600 hover:text-white transition-all cursor-pointer disabled:opacity-50"
@@ -13729,6 +14381,7 @@ function AdminDashboardView({ user, onLogout }) {
                             Reject
                           </button>
                           <button
+                            type="button"
                             onClick={() => setConfirmDialog({ seller, action: 'approve' })}
                             disabled={isBusy}
                             className="flex-1 md:flex-none px-3.5 py-2 rounded-xl text-xs font-black text-white bg-gray-900 hover:bg-emerald-600 transition-all cursor-pointer disabled:opacity-50 shadow-sm"
@@ -13742,62 +14395,77 @@ function AdminDashboardView({ user, onLogout }) {
                 </div>
               </>
             ) : (
-              /* GRID VIEW */
               <div className="p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 bg-[#fafafc]">
                 {paginatedSellers.map((seller) => {
                   const isSelected = selectedSellers.includes(seller._id);
                   return (
                     <div
                       key={seller._id}
-                      className={`bg-white rounded-2xl border p-5 shadow-2xs hover:shadow-md transition-all flex flex-col justify-between ${
-                        isSelected ? 'border-[#0b5cff] ring-2 ring-blue-100' : 'border-gray-200/80'
+                      className={`bg-white rounded-2xl border p-4 shadow-2xs hover:shadow-md transition-all flex flex-col justify-between gap-3 ${
+                        isSelected
+                          ? 'border-[#0b5cff] ring-2 ring-blue-100'
+                          : 'border-gray-200/80'
                       }`}
                     >
                       <div>
-                        <div className="flex items-start justify-between gap-2 mb-4">
-                          <div className="flex items-center gap-3 min-w-0">
-                            <div className="w-11 h-11 rounded-xl bg-gradient-to-tr from-[#0b5cff] to-indigo-600 flex items-center justify-center text-white font-black text-sm shrink-0">
-                              {String(seller.name || 'S').charAt(0).toUpperCase()}
-                            </div>
-                            <div className="min-w-0">
-                              <h4 className="font-black text-sm text-gray-900 truncate">{seller.name || 'Unnamed Seller'}</h4>
-                              <p className="text-[11px] font-bold text-gray-400 truncate">{seller.email}</p>
-                            </div>
-                          </div>
+                        <div className="flex items-center justify-between gap-2 mb-3">
                           <input
                             type="checkbox"
                             className="admin-checkbox"
                             checked={isSelected}
                             onChange={() => toggleSelect(seller._id)}
                           />
+                          <span className="text-[10px] font-black text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md">
+                            #{String(seller._id || '').slice(-6).toUpperCase()}
+                          </span>
+                        </div>
+
+                        <div
+                          onClick={() => openInspector(seller)}
+                          className="flex flex-col items-center text-center cursor-pointer"
+                        >
+                          <div className="w-11 h-11 rounded-xl bg-gradient-to-tr from-[#0b5cff] to-indigo-600 flex items-center justify-center text-white font-black text-sm mb-2">
+                            {String(seller.name || 'S').charAt(0).toUpperCase()}
+                          </div>
+                          <h4 className="font-black text-sm text-gray-900 truncate w-full">
+                            {seller.name || 'Unnamed Seller'}
+                          </h4>
+                          <p className="text-[11px] font-bold text-gray-400 truncate w-full">
+                            {seller.email}
+                          </p>
                         </div>
 
                         {sellerNotes[seller._id] && (
-                          <p className="text-[11px] font-bold text-blue-700 bg-blue-50 rounded-lg px-3 py-2 mb-4 line-clamp-2">
-                            📝 {sellerNotes[seller._id]}
+                          <p className="text-[11px] font-bold text-blue-700 bg-blue-50 rounded-lg px-3 py-2 mt-3 line-clamp-2">
+                            {sellerNotes[seller._id]}
                           </p>
                         )}
                       </div>
 
-                      <div className="flex items-center gap-2 pt-3 border-t border-gray-100">
+                      <div className="space-y-2 pt-3 border-t border-gray-100">
                         <button
+                          type="button"
                           onClick={() => openInspector(seller)}
-                          className="px-3 py-2 rounded-xl text-xs font-black text-gray-600 bg-gray-100 hover:bg-gray-200 transition cursor-pointer"
+                          className="w-full py-2 rounded-xl text-xs font-black text-gray-600 bg-gray-100 hover:bg-gray-200 transition cursor-pointer"
                         >
                           Inspect
                         </button>
-                        <button
-                          onClick={() => setConfirmDialog({ seller, action: 'reject' })}
-                          className="flex-1 py-2 rounded-xl text-xs font-black text-rose-600 bg-rose-50 hover:bg-rose-600 hover:text-white transition cursor-pointer"
-                        >
-                          Reject
-                        </button>
-                        <button
-                          onClick={() => setConfirmDialog({ seller, action: 'approve' })}
-                          className="flex-1 py-2 rounded-xl text-xs font-black text-white bg-gray-900 hover:bg-emerald-600 transition cursor-pointer"
-                        >
-                          Approve
-                        </button>
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDialog({ seller, action: 'reject' })}
+                            className="py-2 rounded-xl text-xs font-black text-rose-600 bg-rose-50 border border-rose-200 hover:bg-rose-600 hover:text-white transition cursor-pointer"
+                          >
+                            Reject
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDialog({ seller, action: 'approve' })}
+                            className="py-2 rounded-xl text-xs font-black text-white bg-gray-900 hover:bg-emerald-600 transition cursor-pointer"
+                          >
+                            Approve
+                          </button>
+                        </div>
                       </div>
                     </div>
                   );
@@ -13805,30 +14473,45 @@ function AdminDashboardView({ user, onLogout }) {
               </div>
             )
           ) : (
-            /* TAB 2: SESSION AUDIT LOG */
             <div className="p-6">
               {activityLog.length === 0 ? (
                 <div className="text-center py-16">
-                  <p className="text-3xl mb-3">📋</p>
-                  <h4 className="font-black text-base text-gray-900">No moderation actions yet</h4>
-                  <p className="text-xs font-bold text-gray-400 mt-1">Approvals and rejections performed in this session will appear here.</p>
+                  <h4 className="font-black text-base text-gray-900">
+                    No moderation actions yet
+                  </h4>
+                  <p className="text-xs font-bold text-gray-400 mt-1">
+                    Approvals and rejections performed in this session will appear here.
+                  </p>
                 </div>
               ) : (
                 <div className="space-y-3">
-                  {activityLog.map(entry => (
-                    <div key={entry.id} className="flex items-center justify-between gap-4 bg-[#f6f7fb] border border-gray-200/70 rounded-2xl px-4 py-3.5">
+                  {activityLog.map((entry) => (
+                    <div
+                      key={entry.id}
+                      className="flex items-center justify-between gap-4 bg-[#f6f7fb] border border-gray-200/70 rounded-2xl px-4 py-3.5"
+                    >
                       <div className="flex items-center gap-3 min-w-0">
-                        <span className={`text-[10px] font-black px-2.5 py-1 rounded-full uppercase ${
-                          entry.action === 'APPROVED' ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'
-                        }`}>
+                        <span
+                          className={`text-[10px] font-black px-2.5 py-1 rounded-full uppercase ${
+                            entry.action === 'APPROVED'
+                              ? 'bg-emerald-100 text-emerald-700'
+                              : 'bg-rose-100 text-rose-700'
+                          }`}
+                        >
                           {entry.action}
                         </span>
                         <div className="min-w-0">
-                          <p className="text-xs md:text-sm font-black text-gray-900 truncate">{entry.sellerName}</p>
-                          <p className="text-[11px] font-bold text-gray-400 truncate">{entry.sellerEmail}</p>
+                          <p className="text-xs md:text-sm font-black text-gray-900 truncate">
+                            {entry.sellerName}
+                          </p>
+                          <p className="text-[11px] font-bold text-gray-400 truncate">
+                            {entry.sellerEmail}
+                          </p>
                         </div>
                       </div>
-                      <span className="text-[11px] font-black text-gray-400 shrink-0">{entry.time}</span>
+                      <span className="text-[11px] font-black text-gray-400 shrink-0">
+                        {entry.time}
+                      </span>
                     </div>
                   ))}
                 </div>
@@ -13836,11 +14519,11 @@ function AdminDashboardView({ user, onLogout }) {
             </div>
           )}
 
-          {/* PAGINATION FOOTER */}
           {activeTab === 'queue' && filteredSellers.length > ITEMS_PER_PAGE && (
             <div className="border-t border-gray-100 px-6 py-4 flex items-center justify-between bg-[#fafafc]">
               <button
-                onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                type="button"
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
                 disabled={safePage === 1}
                 className="px-4 py-2 rounded-xl text-xs font-black bg-white border border-gray-200 text-gray-700 hover:border-[#0b5cff] hover:text-[#0b5cff] disabled:opacity-40 cursor-pointer transition"
               >
@@ -13850,7 +14533,8 @@ function AdminDashboardView({ user, onLogout }) {
                 Page <span className="text-[#0b5cff]">{safePage}</span> of {totalPages}
               </span>
               <button
-                onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                type="button"
+                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
                 disabled={safePage === totalPages}
                 className="px-4 py-2 rounded-xl text-xs font-black bg-white border border-gray-200 text-gray-700 hover:border-[#0b5cff] hover:text-[#0b5cff] disabled:opacity-40 cursor-pointer transition"
               >
@@ -13860,16 +14544,29 @@ function AdminDashboardView({ user, onLogout }) {
           )}
         </div>
 
-        {/* FOOTER */}
-        <div className="flex flex-col sm:flex-row items-center justify-between mt-5 gap-2 px-2">
-          <p className="text-xs font-bold text-gray-400">
-            Zippy Admin Console · Press <kbd className="bg-white border border-gray-200 px-1.5 py-0.5 rounded text-[10px]">/</kbd> to search
+        <div className="flex flex-col sm:flex-row items-center justify-between mt-5 gap-2 px-1">
+          <p className="text-xs font-bold text-slate-400">
+            Zippy Admin Console · Press{' '}
+            <kbd className="bg-white border border-slate-200 px-1.5 py-0.5 rounded text-[10px]">
+              /
+            </kbd>{' '}
+            to search
           </p>
-          <p className="text-xs font-bold text-gray-400">
+          <p className="text-xs font-bold text-slate-400">
             Showing {paginatedSellers.length} of {filteredSellers.length} pending applications
           </p>
         </div>
 
+        <button
+          type="button"
+          onClick={() => setLogoutModalOpen(true)}
+          className="w-full mt-5 h-12 rounded-2xl bg-[#fff1f2] hover:bg-rose-100 border border-[#fecdd3] text-[#e11d48] text-sm font-black flex items-center justify-center gap-2 transition cursor-pointer"
+        >
+          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.3}>
+            <path strokeLinecap="round" strokeLinejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+          </svg>
+          Sign Out of Admin Console
+        </button>
       </div>
     </div>
   );
