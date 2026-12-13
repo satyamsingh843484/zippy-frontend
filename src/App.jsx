@@ -5392,7 +5392,10 @@ function HelpView({ setView, user: userProp }) {
       currentUser?.phone || currentUser?.email || ticketForm.contact || ''
     ).trim();
 
-    if (!uid && !uContact) return;
+    if (!uid && !uContact) {
+      setLoadingTickets(false);
+      return;
+    }
 
     setLoadingTickets(true);
     try {
@@ -5408,15 +5411,21 @@ function HelpView({ setView, user: userProp }) {
           return;
         }
       }
-    } catch {}
 
-    try {
       const cached = localStorage.getItem('zippy_support_tickets');
       if (cached) {
         const parsed = JSON.parse(cached);
         if (Array.isArray(parsed)) setTickets(parsed);
       }
-    } catch {} finally {
+    } catch {
+      try {
+        const cached = localStorage.getItem('zippy_support_tickets');
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (Array.isArray(parsed)) setTickets(parsed);
+        }
+      } catch {}
+    } finally {
       setLoadingTickets(false);
     }
   };
@@ -5600,28 +5609,35 @@ function HelpView({ setView, user: userProp }) {
   const renderQuickIcon = (id) => {
     if (id === 'delayed') {
       return (
-        <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-          <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+        <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+          <circle cx="5.5" cy="17.5" r="3.5" />
+          <circle cx="18.5" cy="17.5" r="3.5" />
+          <path d="M15 6a1 1 0 100-2 1 1 0 000 2zm-3 11.5V14l-3-3 4-3 2 3h2" />
         </svg>
       );
     }
     if (id === 'missing') {
       return (
-        <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-          <path strokeLinecap="round" strokeLinejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
+        <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+          <path d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z" />
+          <path d="M3.27 6.96L12 12.01l8.73-5.05M12 22.08V12" />
         </svg>
       );
     }
     if (id === 'refund') {
       return (
-        <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-          <path strokeLinecap="round" strokeLinejoin="round" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
+        <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+          <rect x="2" y="6" width="20" height="14" rx="3" />
+          <path d="M16 13h4v-2h-4a1 1 0 000 2zM6 6V5a2 2 0 012-2h9" />
         </svg>
       );
     }
     return (
-      <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-        <path strokeLinecap="round" strokeLinejoin="round" d="M3 9l1.5-5h15L21 9M4 9h16v10a1 1 0 01-1 1H5a1 1 0 01-1-1V9z" />
+      <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+        <path d="M3 9l1.5-5h15L21 9" />
+        <path d="M3 9a2.25 2.25 0 004.5 0 2.25 2.25 0 004.5 0 2.25 2.25 0 004.5 0 2.25 2.25 0 004.5 0" />
+        <path d="M5 11v9a1 1 0 001 1h12a1 1 0 001-1v-9" />
+        <path d="M9 21v-6h6v6" />
       </svg>
     );
   };
@@ -5677,8 +5693,8 @@ function HelpView({ setView, user: userProp }) {
               aria-label="Go back"
               className="w-10 h-10 rounded-full bg-white text-[#0f172a] flex items-center justify-center shadow-md hover:scale-105 active:scale-95 transition cursor-pointer shrink-0"
             >
-              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
+              <svg className="w-5 h-5 -rotate-45" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+                <path d="M15 5v2m0 4v2m0 4v2M5 5a2 2 0 00-2 2v3a2 2 0 110 4v3a2 2 0 002 2h14a2 2 0 002-2v-3a2 2 0 110-4V7a2 2 0 00-2-2H5z" />
               </svg>
             </button>
 
@@ -6382,22 +6398,36 @@ function HelpView({ setView, user: userProp }) {
                   {
                     bg: 'bg-[#ecfdf5] text-[#059669]',
                     text: 'Fast priority response for active delivery issues',
-                    icon: '⚡',
+                    icon: (
+                      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />
+                      </svg>
+                    ),
                   },
                   {
                     bg: 'bg-[#eef4ff] text-[#0b5cff]',
                     text: 'Instant replacement or wallet refund for damaged items',
-                    icon: '↻',
+                    icon: (
+                      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                        <circle cx="12" cy="12" r="9" />
+                        <path d="M15 9.5A4 4 0 008.5 11M9 14.5A4 4 0 0015.5 13" />
+                      </svg>
+                    ),
                   },
                   {
                     bg: 'bg-[#fffbeb] text-[#d97706]',
                     text: 'Direct escalation to the Zippy Operations Team',
-                    icon: '✓',
+                    icon: (
+                      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                        <path d="M9 12l2 2 4-4" />
+                      </svg>
+                    ),
                   },
                 ].map((p) => (
                   <div key={p.text} className="flex items-center gap-3">
                     <div
-                      className={`w-8 h-8 rounded-[10px] flex items-center justify-center text-sm font-black shrink-0 ${p.bg}`}
+                      className={`w-8 h-8 rounded-[10px] flex items-center justify-center shrink-0 ${p.bg}`}
                     >
                       {p.icon}
                     </div>
